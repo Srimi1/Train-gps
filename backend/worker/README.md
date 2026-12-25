@@ -1,4 +1,6 @@
-# RailTrace backend (Cloudflare Worker + D1)
+# RailTrace backend (Cloudflare Worker + D1 — Legacy)
+
+> **Legacy note:** RailTrace v2.0.0 uses the Supabase backend in [`backend/supabase/`](../supabase/README.md) by default. This Cloudflare Worker + D1 implementation is preserved untouched for self-hosters who prefer Cloudflare Workers.
 
 Optional free backend for RailTrace. The app is fully usable without it; the backend adds:
 

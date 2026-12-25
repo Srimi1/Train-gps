@@ -6,6 +6,7 @@ import com.railtrace.app.engine.TrackStatus
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Human-readable phrasing shared by the notification and the UI. */
 object RideText {
@@ -18,6 +19,13 @@ object RideText {
         else -> "On time"
     }
 
+    fun shortDelayBadge(delayMin: Int?): String = when {
+        delayMin == null -> "--"
+        delayMin >= 3 -> "+${delayMin}m"
+        delayMin <= -3 -> "${delayMin}m"
+        else -> "On time"
+    }
+
     fun delaySuffix(delayMin: Int?): String = when {
         delayMin == null -> ""
         delayMin >= 3 -> " · +$delayMin min late"
@@ -26,29 +34,51 @@ object RideText {
     }
 
     fun sourceLabel(source: FixSource?, estimated: Boolean): String = when (source) {
-        FixSource.GPS -> if (estimated) "GPS · interpolated" else "GPS fix"
-        FixSource.CELL -> "Cell towers · inferred"
+        FixSource.GPS -> if (estimated) "GPS · est." else "GPS fix"
+        FixSource.CELL -> "Cell towers"
         FixSource.MANUAL -> "Manual anchor"
         null -> "Waiting for signal"
     }
 
+    fun sourceChip(snap: RideSnapshot?): String = when (snap?.source) {
+        FixSource.GPS -> snap.lastGpsAccuracy?.let { "GPS ±${it.roundToInt()}m" } ?: "GPS"
+        FixSource.CELL -> "Cell Towers"
+        FixSource.MANUAL -> "Manual Anchor"
+        null -> "Searching"
+    }
+
     fun statusLabel(snap: RideSnapshot?): String = when (snap?.status) {
-        null, TrackStatus.SEARCHING -> "Searching"
-        TrackStatus.TRACKING -> "Tracking"
-        TrackStatus.STALE -> "Signal stale"
-        TrackStatus.ARRIVED -> "Arrived"
+        null, TrackStatus.SEARCHING -> "SEARCHING"
+        TrackStatus.TRACKING -> "TRACKING"
+        TrackStatus.STALE -> "STALE"
+        TrackStatus.ARRIVED -> "ARRIVED"
     }
 
     fun ageText(ageMs: Long): String = when {
         ageMs < 0 -> "just now"
+        ageMs < 5_000L -> "just now"
         ageMs < 60_000L -> "${ageMs / 1000}s ago"
         ageMs < 3_600_000L -> "${ageMs / 60_000}m ago"
         else -> "${ageMs / 3_600_000L}h ago"
     }
 
+    fun countdownText(etaMs: Long?, nowMs: Long): String? {
+        if (etaMs == null) return null
+        val diffMin = ((etaMs - nowMs) / 60_000.0).roundToInt()
+        return when {
+            diffMin <= 0 -> "arriving now"
+            diffMin < 60 -> "in ~$diffMin min"
+            else -> {
+                val h = diffMin / 60
+                val m = diffMin % 60
+                if (m == 0) "in ~${h}h" else "in ~${h}h ${m}m"
+            }
+        }
+    }
+
     fun etaClock(ms: Long?): String = ms?.let { clock(it) } ?: "--:--"
 
-    /** One-line summary used for the foreground notification. */
+    /** Concise one-line summary used for the foreground notification and Home hero card. */
     fun statusLine(ride: ActiveRide, snap: RideSnapshot?): String {
         if (snap == null) return "Starting tracker…"
         val stops = ride.route.stops
@@ -58,12 +88,12 @@ object RideText {
                 val last = stops.getOrNull(snap.currentStopIdx ?: stops.lastIndex)?.name ?: "destination"
                 "Arrived at $last${delaySuffix(snap.delayMin)}"
             }
-            TrackStatus.SEARCHING -> "Searching for signal… next ${next?.name ?: "-"}"
+            TrackStatus.SEARCHING -> "Searching for GPS/cell signal · next ${next?.name ?: "-"}"
             else -> buildString {
                 append("Next: ${next?.name ?: "-"}")
                 snap.nextEtaAt?.let { append(" · ETA ${clock(it)}") }
                 append(delaySuffix(snap.delayMin))
-                if (snap.status == TrackStatus.STALE) append(" · signal stale")
+                if (snap.status == TrackStatus.STALE) append(" · stale")
             }
         }
     }

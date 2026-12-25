@@ -94,8 +94,8 @@ object CellReader {
                 } else null
             }
 
-            is CellInfoNr -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            else -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ci is CellInfoNr) {
                     val id = ci.cellIdentity as? CellIdentityNr
                     if (id == null) {
                         null
@@ -109,8 +109,6 @@ object CellReader {
                     }
                 } else null
             }
-
-            else -> null
         }
     } catch (_: Throwable) {
         null

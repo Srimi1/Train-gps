@@ -30,26 +30,29 @@ import urllib.request
 RADIO_NAMES = {0: "GSM", 1: "UMTS", 2: "LTE", 3: "NR"}
 
 
-def fetch_all(worker, token, limit, timeout, page_delay, verbose=True):
-    worker = worker.rstrip("/")
+def fetch_all(api_url, token, limit, timeout, page_delay, apikey="", verbose=True):
+    api_url = api_url.rstrip("/")
     after = 0
     rows = []
     pages = 0
+    headers = {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/json",
+        "User-Agent": "RailTrace-aggregate/2.0",
+    }
+    if apikey:
+        headers["apikey"] = apikey
     while True:
         qs = urllib.parse.urlencode({"after": after, "limit": limit})
-        req = urllib.request.Request(
-            f"{worker}/v1/admin/samples?{qs}",
-            headers={"Authorization": f"Bearer {token}", "Accept": "application/json",
-                     "User-Agent": "RailTrace-aggregate/1.0"},
-        )
+        req = urllib.request.Request(f"{api_url}/v1/admin/samples?{qs}", headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             body = e.read().decode("utf-8", "replace")[:200]
-            sys.exit(f"Worker returned HTTP {e.code}: {body}")
+            sys.exit(f"Backend returned HTTP {e.code}: {body}")
         except Exception as e:  # noqa: BLE001
-            sys.exit(f"Could not reach worker: {e}")
+            sys.exit(f"Could not reach backend: {e}")
         batch = data.get("rows") or []
         rows.extend(batch)
         pages += 1
@@ -118,8 +121,21 @@ def aggregate(rows, max_acc, min_samples, trim_fraction=0.1):
 
 def main():
     ap = argparse.ArgumentParser(description="Aggregate RailTrace survey samples into per-tower positions")
-    ap.add_argument("--worker", default=os.environ.get("RAILTRACE_WORKER", ""), help="Worker base URL")
-    ap.add_argument("--token", default=os.environ.get("ADMIN_TOKEN", ""), help="ADMIN_TOKEN secret (or env ADMIN_TOKEN)")
+    ap.add_argument(
+        "--api", "--worker", dest="worker",
+        default=os.environ.get("RAILTRACE_API_URL") or os.environ.get("RAILTRACE_SUPABASE_URL") or os.environ.get("RAILTRACE_WORKER", ""),
+        help="Backend base URL (Supabase Edge Function or Worker)",
+    )
+    ap.add_argument(
+        "--token",
+        default=os.environ.get("ADMIN_TOKEN") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""),
+        help="ADMIN_TOKEN or SUPABASE_SERVICE_ROLE_KEY secret",
+    )
+    ap.add_argument(
+        "--apikey",
+        default=os.environ.get("SUPABASE_ANON_KEY", ""),
+        help="Optional Supabase apikey header",
+    )
     ap.add_argument("--out", required=True, help="Output CSV for build_db.py --survey-csv")
     ap.add_argument("--cache", default=None, help="Also save raw sample rows as JSON Lines here")
     ap.add_argument("--from-cache", default=None, help="Skip the network and read raw rows from this JSONL file")
@@ -134,9 +150,11 @@ def main():
         rows = load_rows(args.from_cache)
     else:
         if not args.worker or not args.token:
-            ap.error("--worker and --token (or RAILTRACE_WORKER / ADMIN_TOKEN env vars) are required unless --from-cache is used")
+            ap.error("--api/--worker and --token (or RAILTRACE_API_URL / ADMIN_TOKEN env vars) are required unless --from-cache is used")
         print(f"Pulling samples from {args.worker} ...", file=sys.stderr)
-        rows = fetch_all(args.worker, args.token, min(5000, max(1, args.limit)), args.timeout, args.page_delay)
+        rows = fetch_all(
+            args.worker, args.token, min(5000, max(1, args.limit)), args.timeout, args.page_delay, apikey=args.apikey
+        )
         if args.cache:
             os.makedirs(os.path.dirname(os.path.abspath(args.cache)), exist_ok=True)
             with open(args.cache, "w", encoding="utf-8") as fh:

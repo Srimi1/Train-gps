@@ -7,6 +7,11 @@ import com.railtrace.app.engine.Radio
 import com.railtrace.app.engine.RouteStop
 import com.railtrace.app.engine.TowerCandidate
 import com.railtrace.app.engine.TrainRoute
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 data class TrainSummary(
     val trainNo: String,
@@ -21,6 +26,17 @@ data class TrainSummary(
     val depClock: Int,
     val arrClock: Int,
     val nStops: Int,
+    /** When populated from a station-to-station search, indicates the stop index to pre-select. */
+    val boardStationCode: String? = null,
+)
+
+data class StationSummary(
+    val code: String,
+    val name: String,
+    val state: String,
+    val zone: String,
+    val lat: Double?,
+    val lng: Double?,
 )
 
 data class RideRecord(
@@ -32,6 +48,8 @@ data class RideRecord(
     val startedAt: Long,
     val endedAt: Long?,
     val delayMin: Int?,
+    val endReason: String? = null,
+    val markCount: Int = 0,
 )
 
 data class SurveySample(
@@ -64,16 +82,18 @@ class RailRepository(context: Context) {
         return out
     }
 
-    fun searchTrains(query: String, limit: Int = 60): List<TrainSummary> {
+    fun searchTrains(query: String, limit: Int = 80): List<TrainSummary> {
         val q = query.trim().uppercase()
         if (q.isEmpty()) return emptyList()
-        val esc = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        val esc = escapeLike(q)
         val sql = "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
             "dep_clock,arr_clock,n_stops FROM trains " +
-            "WHERE train_no LIKE ? ESCAPE '\\' OR name LIKE ? ESCAPE '\\' " +
-            "ORDER BY CASE WHEN train_no = ? THEN 0 WHEN train_no LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, train_no " +
+            "WHERE train_no LIKE ? ESCAPE '\\' OR UPPER(name) LIKE ? ESCAPE '\\' " +
+            "OR UPPER(from_code) = ? OR UPPER(to_code) = ? " +
+            "ORDER BY CASE WHEN train_no = ? THEN 0 WHEN train_no LIKE ? ESCAPE '\\' THEN 1 " +
+            "WHEN UPPER(from_code) = ? OR UPPER(to_code) = ? THEN 2 ELSE 3 END, train_no " +
             "LIMIT ?"
-        val args = arrayOf("$esc%", "%$esc%", q, "$esc%", limit.toString())
+        val args = arrayOf("$esc%", "%$esc%", q, q, q, "$esc%", q, q, limit.toString())
         val out = ArrayList<TrainSummary>()
         db().rawQuery(sql, args).use { c ->
             while (c.moveToNext()) out.add(readSummary(c))
@@ -81,18 +101,151 @@ class RailRepository(context: Context) {
         return out
     }
 
-    /** A starter list shown on the search screen before the user types anything. */
-    fun browseTrains(limit: Int = 45): List<TrainSummary> {
+    /** A curated starter list shown on the search screen before the user types anything. */
+    fun browseTrains(limit: Int = 60): List<TrainSummary> {
         val out = ArrayList<TrainSummary>()
         db().rawQuery(
             "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
-                "dep_clock,arr_clock,n_stops FROM trains ORDER BY name COLLATE NOCASE LIMIT ?",
+                "dep_clock,arr_clock,n_stops FROM trains " +
+                "ORDER BY CASE type WHEN 'Raj' THEN 0 WHEN 'Shtb' THEN 1 WHEN 'Drnt' THEN 2 WHEN 'SF' THEN 3 WHEN 'Exp' THEN 4 ELSE 5 END, " +
+                "name COLLATE NOCASE LIMIT ?",
             arrayOf(limit.toString()),
         ).use { c ->
             while (c.moveToNext()) out.add(readSummary(c))
         }
         return out
     }
+
+    /** Fetches TrainSummary entries for a list of train numbers preserving input order. */
+    fun trainsByNumbers(trainNos: List<String>): List<TrainSummary> {
+        if (trainNos.isEmpty()) return emptyList()
+        val placeholders = trainNos.joinToString(",") { "?" }
+        val byNo = HashMap<String, TrainSummary>(trainNos.size)
+        db().rawQuery(
+            "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
+                "dep_clock,arr_clock,n_stops FROM trains WHERE train_no IN ($placeholders)",
+            trainNos.toTypedArray(),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val item = readSummary(c)
+                byNo[item.trainNo] = item
+            }
+        }
+        return trainNos.mapNotNull { byNo[it] }
+    }
+
+    /** Autocomplete station lookup by station code or station name. */
+    fun searchStations(query: String, limit: Int = 25): List<StationSummary> {
+        val q = query.trim().uppercase()
+        if (q.isEmpty()) return popularStations()
+        val esc = escapeLike(q)
+        val sql = "SELECT station_code, name, state, zone, lat, lng FROM stations " +
+            "WHERE UPPER(station_code) LIKE ? ESCAPE '\\' OR UPPER(name) LIKE ? ESCAPE '\\' " +
+            "ORDER BY CASE WHEN UPPER(station_code) = ? THEN 0 WHEN UPPER(station_code) LIKE ? ESCAPE '\\' THEN 1 " +
+            "WHEN UPPER(name) LIKE ? ESCAPE '\\' THEN 2 ELSE 3 END, LENGTH(station_code), name COLLATE NOCASE " +
+            "LIMIT ?"
+        val args = arrayOf("$esc%", "%$esc%", q, "$esc%", "$esc%", limit.toString())
+        val out = ArrayList<StationSummary>()
+        db().rawQuery(sql, args).use { c ->
+            while (c.moveToNext()) {
+                out.add(
+                    StationSummary(
+                        code = c.getString(0),
+                        name = c.strOrNull(1) ?: c.getString(0),
+                        state = c.strOrNull(2) ?: "",
+                        zone = c.strOrNull(3) ?: "",
+                        lat = c.dblOrNull(4),
+                        lng = c.dblOrNull(5),
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    private fun popularStations(): List<StationSummary> {
+        val majors = arrayOf("NDLS", "MMCT", "CSMT", "HWH", "MAS", "SBC", "SBC", "PUNE", "ADI", "BRC", "SC", "JP", "LKO", "CNB", "PNBE", "BPL")
+            .distinct()
+        val placeholders = majors.joinToString(",") { "?" }
+        val byCode = HashMap<String, StationSummary>()
+        db().rawQuery(
+            "SELECT station_code, name, state, zone, lat, lng FROM stations WHERE station_code IN ($placeholders)",
+            majors.toTypedArray(),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val st = StationSummary(
+                    code = c.getString(0),
+                    name = c.strOrNull(1) ?: c.getString(0),
+                    state = c.strOrNull(2) ?: "",
+                    zone = c.strOrNull(3) ?: "",
+                    lat = c.dblOrNull(4),
+                    lng = c.dblOrNull(5),
+                )
+                byCode[st.code] = st
+            }
+        }
+        return majors.mapNotNull { byCode[it] }
+    }
+
+    /**
+     * Indexed station-to-station train lookup using `idx_stops_station` on `train_stops`.
+     * Computes segment-accurate departure/arrival clocks, segment distance, duration, and stop count.
+     */
+    fun trainsBetweenStations(fromCode: String, toCode: String, limit: Int = 120): List<TrainSummary> {
+        val from = fromCode.trim().uppercase()
+        val to = toCode.trim().uppercase()
+        if (from.isEmpty() || to.isEmpty() || from == to) return emptyList()
+
+        val sql = "SELECT t.train_no, t.name, t.type, " +
+            "a.station_code, COALESCE(sa.name, a.station_code), " +
+            "b.station_code, COALESCE(sb.name, b.station_code), " +
+            "t.dep_clock, a.dep_min, a.arr_min, b.arr_min, b.dep_min, " +
+            "a.distance_km, b.distance_km, a.stop_seq, b.stop_seq " +
+            "FROM train_stops a " +
+            "JOIN train_stops b ON a.train_no = b.train_no AND a.stop_seq < b.stop_seq " +
+            "JOIN trains t ON t.train_no = a.train_no " +
+            "LEFT JOIN stations sa ON sa.station_code = a.station_code " +
+            "LEFT JOIN stations sb ON sb.station_code = b.station_code " +
+            "WHERE a.station_code = ? AND b.station_code = ? " +
+            "ORDER BY (t.dep_clock + COALESCE(a.dep_min, a.arr_min, 0)) % 1440 ASC, t.train_no ASC " +
+            "LIMIT ?"
+
+        val out = ArrayList<TrainSummary>()
+        db().rawQuery(sql, arrayOf(from, to, limit.toString())).use { c ->
+            while (c.moveToNext()) {
+                val originDep = c.getInt(7)
+                val segDepRel = c.intOrNull(8) ?: c.intOrNull(9) ?: 0
+                val segArrRel = c.intOrNull(10) ?: c.intOrNull(11) ?: segDepRel
+                val segDepClock = Math.floorMod(originDep + segDepRel, 1440)
+                val segArrClock = Math.floorMod(originDep + segArrRel, 1440)
+                val segDuration = (segArrRel - segDepRel).coerceAtLeast(0)
+                val segDist = (c.getDouble(13) - c.getDouble(12)).coerceAtLeast(0.0)
+                val segStops = (c.getInt(15) - c.getInt(14) + 1).coerceAtLeast(2)
+
+                out.add(
+                    TrainSummary(
+                        trainNo = c.getString(0),
+                        name = c.strOrNull(1) ?: "",
+                        type = c.strOrNull(2) ?: "",
+                        fromCode = c.getString(3),
+                        fromName = c.strOrNull(4) ?: c.getString(3),
+                        toCode = c.getString(5),
+                        toName = c.strOrNull(6) ?: c.getString(5),
+                        distanceKm = segDist,
+                        durationMin = segDuration,
+                        depClock = segDepClock,
+                        arrClock = segArrClock,
+                        nStops = segStops,
+                        boardStationCode = from,
+                    ),
+                )
+            }
+        }
+        return out
+    }
+
+    private fun escapeLike(q: String): String =
+        q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
     private fun readSummary(c: Cursor) = TrainSummary(
         trainNo = c.getString(0),
@@ -179,6 +332,34 @@ class RailRepository(context: Context) {
 
     private fun scalar(sql: String): Int {
         db().rawQuery(sql, null).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+
+    companion object {
+        /** Returns (stopIndex, distanceKm) of the geographically closest stop with coordinates. */
+        fun findNearestStopIndex(route: TrainRoute, lat: Double, lng: Double): Pair<Int, Double>? {
+            var bestIdx = -1
+            var bestKm = Double.MAX_VALUE
+            for (i in route.stops.indices) {
+                val st = route.stops[i]
+                val sLat = st.lat ?: continue
+                val sLng = st.lng ?: continue
+                val d = haversineKm(lat, lng, sLat, sLng)
+                if (d < bestKm) {
+                    bestKm = d
+                    bestIdx = i
+                }
+            }
+            return if (bestIdx >= 0) bestIdx to bestKm else null
+        }
+
+        fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+            val r = 6371.0
+            val dLat = Math.toRadians(lat2 - lat1)
+            val dLng = Math.toRadians(lng2 - lng1)
+            val a = sin(dLat / 2).pow(2) +
+                cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLng / 2).pow(2)
+            return 2.0 * r * atan2(sqrt(a), sqrt(1.0 - a))
+        }
     }
 }
 

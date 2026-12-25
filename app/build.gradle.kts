@@ -6,7 +6,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val backendUrl: String = (project.findProperty("railtrace.backendUrl") as String?) ?: ""
+// Public Supabase Edge Function API & publishable anon key (never embed service_role or ADMIN_TOKEN!).
+val defaultSupabaseUrl = "https://egjdhjznkvoecvqvfmef.supabase.co/functions/v1/railtrace-api"
+val defaultSupabaseAnonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImVnamRoanpua3ZvZWN2cXZmbWVmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxOTU1MjMsImV4cCI6MjExMzc3MTUyM30.P6nPbP3Lx8nZupSpYIstMqX4WTUx_21sC4-w8SCW7WE"
+
+val supabaseUrl: String =
+    (project.findProperty("railtrace.supabaseUrl") as String?)
+        ?: (project.findProperty("railtrace.backendUrl") as String?)
+        ?: defaultSupabaseUrl
+
+val supabaseAnonKey: String =
+    (project.findProperty("railtrace.supabaseAnonKey") as String?)
+        ?: defaultSupabaseAnonKey
 
 // Optional release signing: drop a keystore.properties in the repo root with
 // storeFile, storePassword, keyAlias, keyPassword. Without it, the personal
@@ -24,9 +35,10 @@ android {
         applicationId = "com.railtrace.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
-        buildConfigField("String", "DEFAULT_BACKEND_URL", "\"$backendUrl\"")
+        versionCode = 2
+        versionName = "2.0.0"
+        buildConfigField("String", "DEFAULT_BACKEND_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "DEFAULT_SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
 
     signingConfigs {
@@ -64,6 +76,10 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 kotlin {
@@ -84,6 +100,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.airbnb.android:lottie-compose:6.7.1")
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

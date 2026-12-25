@@ -44,8 +44,12 @@ class RideEngineTest {
             val b = stops[i + 1]
             if (km <= b.distanceKm || i == stops.size - 2) {
                 val f = ((km - a.distanceKm) / (b.distanceKm - a.distanceKm)).coerceIn(0.0, 1.0)
-                val lat = a.lat!! + f * (b.lat!! - a.lat!!)
-                val lng = a.lng!! + f * (b.lng!! - a.lng!!)
+                val aLat = a.lat!!
+                val aLng = a.lng!!
+                val bLat = b.lat!!
+                val bLng = b.lng!!
+                val lat = aLat + f * (bLat - aLat)
+                val lng = aLng + f * (bLng - aLng)
                 return lat to lng
             }
         }
@@ -469,4 +473,72 @@ class RideEngineTest {
         assertTrue(near - far > 0.14)
         assertTrue(exp(0.0) == 1.0)
     }
+
+    // ------------------------------------------------------------------ GPS speed & wake-up alarms
+
+    @Test
+    fun gps_computesSmoothedSpeedFromConsecutiveFixes_andExpiresWhenStale() {
+        val start = clock(0, 10, 0)
+        val eng = RideEngine(route, EngineOptions(), start, 0)
+
+        val (lat5, lng5) = pointAt(5.0)
+        eng.onGps(clock(0, 10, 5), lat5, lng5, 10f)
+        // First fix without hardware Doppler speed has no speed estimate yet.
+        assertEquals(null, eng.snapshot(clock(0, 10, 5)).speedKmh)
+
+        // 1 minute later at km 6.5 -> 1.5 km in 60s = 90 km/h.
+        val (lat65, lng65) = pointAt(6.5)
+        eng.onGps(clock(0, 10, 6), lat65, lng65, 10f)
+        val s1 = eng.snapshot(clock(0, 10, 6))
+        assertNotNull(s1.speedKmh)
+        assertNear(90.0, s1.speedKmh!!.toDouble(), 2.0)
+
+        // Reported hardware Doppler speed of 30 m/s (= 108 km/h) blends with prior EMA (~98 km/h).
+        val (lat8, lng8) = pointAt(8.3)
+        eng.onGps(clock(0, 10, 7), lat8, lng8, 8f, reportedSpeedMs = 30f)
+        val s2 = eng.snapshot(clock(0, 10, 7))
+        assertNotNull(s2.speedKmh)
+        assertTrue("smoothed speed should sit between 90 and 108 km/h", s2.speedKmh!! in 94f..103f)
+
+        // After GPS freshness window expires (>75s), speed clears to null.
+        assertEquals(null, eng.snapshot(clock(0, 10, 7) + 80_000L).speedKmh)
+    }
+
+    @Test
+    fun wakeUpAlarm_triggersByDistanceTimeOrCrossing_andFiresOnlyOnce() {
+        val start = clock(0, 10, 0)
+        val eng = RideEngine(route, EngineOptions(), start, 0)
+        val alarmGamma = WakeUpAlarm(
+            stopIdx = 2,
+            stationCode = "CCC",
+            stationName = "Gamma",
+            leadKm = 10.0,
+            leadMin = 15,
+        )
+
+        // At km 25 (25 km away, ~30 min away): should NOT trigger.
+        val (lat25, lng25) = pointAt(25.0)
+        val tEarly = clock(0, 10, 40)
+        eng.onGps(tEarly, lat25, lng25, 10f)
+        val snapEarly = eng.snapshot(tEarly)
+        assertFalse(WakeUpAlarmEvaluator.shouldTrigger(alarmGamma, route, snapEarly, eng.expectedArrMs(2)))
+
+        // At km 42 (8 km away <= 10 km lead): SHOULD trigger.
+        val (lat42, lng42) = pointAt(42.0)
+        val tNear = clock(0, 10, 52)
+        eng.onGps(tNear, lat42, lng42, 10f)
+        val snapNear = eng.snapshot(tNear)
+        assertTrue(WakeUpAlarmEvaluator.shouldTrigger(alarmGamma, route, snapNear, eng.expectedArrMs(2)))
+
+        // Once marked triggered, it must not re-fire.
+        assertFalse(WakeUpAlarmEvaluator.shouldTrigger(alarmGamma.copy(triggered = true), route, snapNear, eng.expectedArrMs(2)))
+
+        // Time-only alarm (leadKm = 0, leadMin = 20) triggers when ETA is 12 min away.
+        val timeAlarm = WakeUpAlarm(stopIdx = 3, stationCode = "DDD", stationName = "Delta", leadKm = 0.0, leadMin = 20)
+        val etaSoon = snapNear.now + 12 * 60_000L
+        assertTrue(WakeUpAlarmEvaluator.shouldTrigger(timeAlarm, route, snapNear, etaSoon))
+        val etaFar = snapNear.now + 45 * 60_000L
+        assertFalse(WakeUpAlarmEvaluator.shouldTrigger(timeAlarm, route, snapNear, etaFar))
+    }
 }
+

@@ -27,9 +27,15 @@ class TrainTrackingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            TrackingController.stopRide("user")
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_STOP -> {
+                TrackingController.stopRide("user")
+                return START_NOT_STICKY
+            }
+            ACTION_REACHED_NEXT -> {
+                TrackingController.anchorNextStop()
+                return START_STICKY
+            }
         }
         val notif = TrackingController.notificationForService(this)
         if (notif == null) {
@@ -62,5 +68,6 @@ class TrainTrackingService : Service() {
     companion object {
         const val ACTION_START = "com.railtrace.app.action.START_TRACKING"
         const val ACTION_STOP = "com.railtrace.app.action.STOP_TRACKING"
+        const val ACTION_REACHED_NEXT = "com.railtrace.app.action.REACHED_NEXT"
     }
 }

@@ -7,7 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.location.Location
-import android.os.Build
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.telephony.CellInfo
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -18,10 +19,12 @@ import com.railtrace.app.data.Settings
 import com.railtrace.app.data.UserDb
 import com.railtrace.app.engine.CellKey
 import com.railtrace.app.engine.EngineOptions
-import com.railtrace.app.engine.FixSource
 import com.railtrace.app.engine.RideEngine
 import com.railtrace.app.engine.RideSnapshot
+import com.railtrace.app.engine.TrackStatus
 import com.railtrace.app.engine.TrainRoute
+import com.railtrace.app.engine.WakeUpAlarm
+import com.railtrace.app.engine.WakeUpAlarmEvaluator
 import com.railtrace.app.sync.SurveyUploader
 import com.railtrace.app.telephony.CellMonitor
 import com.railtrace.app.telephony.CellObservation
@@ -39,7 +42,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /** The ride currently being tracked (also persisted in UserDb). */
 data class ActiveRide(
@@ -55,12 +60,14 @@ private data class GpsFix(val lat: Double, val lng: Double, val acc: Double, val
 
 /**
  * Process-wide tracking session: feeds GPS + cell observations into [RideEngine], publishes
- * snapshots, records station crossings + survey samples, and keeps the foreground service
- * notification current. All engine calls are serialized on a dedicated single thread.
+ * snapshots, records station crossings + survey samples, evaluates station wake-up alarms, and
+ * keeps the foreground service notification current. All engine calls run on a dedicated thread.
  */
 object TrackingController {
     const val NOTIF_ID = 4201
+    const val ALARM_NOTIF_ID = 4202
     private const val CHANNEL_ID = "tracking"
+    private const val ALARM_CHANNEL_ID = "wakeup_alarm"
     private const val TICK_MS = 5_000L
     private const val NOTIFY_MIN_INTERVAL_MS = 4_000L
     private const val SURVEY_SAMPLE_INTERVAL_MS = 20_000L
@@ -76,6 +83,8 @@ object TrackingController {
     val active: StateFlow<ActiveRide?> = _active.asStateFlow()
     private val _snapshot = MutableStateFlow<RideSnapshot?>(null)
     val snapshot: StateFlow<RideSnapshot?> = _snapshot.asStateFlow()
+    private val _wakeUpAlarm = MutableStateFlow<WakeUpAlarm?>(null)
+    val wakeUpAlarm: StateFlow<WakeUpAlarm?> = _wakeUpAlarm.asStateFlow()
 
     private var repo: RailRepository? = null
     private var engine: RideEngine? = null
@@ -96,7 +105,7 @@ object TrackingController {
     fun init(context: Context) {
         app = context.applicationContext
         repo = RailRepository(app)
-        ensureChannel(app)
+        ensureChannels(app)
     }
 
     // ------------------------------------------------------------------ ride lifecycle
@@ -117,7 +126,7 @@ object TrackingController {
             val loaded = withContext(Dispatchers.IO) {
                 try {
                     RailRepository(ctx).trainDetail(trainNo)
-                } catch (t: Throwable) {
+                } catch (_: Throwable) {
                     null
                 }
             }
@@ -158,12 +167,13 @@ object TrackingController {
             lastNotifyAt = 0L
             lastNotifyKey = ""
             lastUploadAttempt = 0L
+            _wakeUpAlarm.value = null
             synchronized(sampleTimes) { sampleTimes.clear() }
             val ride = ActiveRide(rideId, trainNo, summary.name, board, startedAt, route)
             _active.value = ride
             _snapshot.value = withContext(engineDispatcher) { eng.snapshot(startedAt) }
             starting = false
-            startMonitors(ctx, gen)
+            startMonitors(ctx)
             startTicker()
             try {
                 ContextCompat.startForegroundService(
@@ -185,6 +195,7 @@ object TrackingController {
         gpsMonitor = null
         cellMonitor?.stop()
         cellMonitor = null
+        _wakeUpAlarm.value = null
         scope.launch {
             val ride = _active.value
             generation++
@@ -223,7 +234,7 @@ object TrackingController {
         if (_active.value != null) stopRide(reason = "interrupted", stopService = false)
     }
 
-    private fun startMonitors(ctx: Context, gen: Long) {
+    private fun startMonitors(ctx: Context) {
         val gps = GpsMonitor(ctx) { loc -> onGps(loc) }
         gpsMonitor = gps
         val cells = CellMonitor(ctx) { infos -> onCells(infos) }
@@ -251,6 +262,86 @@ object TrackingController {
         }
     }
 
+    // ------------------------------------------------------------------ wake-up alarm
+
+    fun setWakeUpAlarm(stopIdx: Int, leadKm: Double, leadMin: Int) {
+        val ride = _active.value ?: return
+        val stop = ride.route.stops.getOrNull(stopIdx) ?: return
+        _wakeUpAlarm.value = WakeUpAlarm(
+            stopIdx = stopIdx,
+            stationCode = stop.code,
+            stationName = stop.name,
+            leadKm = leadKm.coerceAtLeast(0.0),
+            leadMin = leadMin.coerceAtLeast(0),
+            triggered = false,
+        )
+        // Re-check immediately in case the train is already inside the lead threshold.
+        val gen = generation
+        scope.launch {
+            withContext(engineDispatcher) {
+                val eng = engine ?: return@withContext
+                val snap = _snapshot.value ?: return@withContext
+                checkWakeUpAlarm(gen, ride, eng, snap)
+            }
+        }
+    }
+
+    fun clearWakeUpAlarm() {
+        _wakeUpAlarm.value = null
+        try {
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(ALARM_NOTIF_ID)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun checkWakeUpAlarm(gen: Long, ride: ActiveRide, eng: RideEngine, snap: RideSnapshot) {
+        if (gen != generation) return
+        val alarm = _wakeUpAlarm.value ?: return
+        if (alarm.triggered) return
+        val etaMs = eng.expectedArrMs(alarm.stopIdx)
+        if (WakeUpAlarmEvaluator.shouldTrigger(alarm, ride.route, snap, etaMs)) {
+            _wakeUpAlarm.value = alarm.copy(triggered = true)
+            fireWakeUpNotification(ride, alarm, snap, etaMs)
+        }
+    }
+
+    private fun fireWakeUpNotification(ride: ActiveRide, alarm: WakeUpAlarm, snap: RideSnapshot, etaMs: Long?) {
+        try {
+            ensureChannels(app)
+            val openLiveIntent = PendingIntent.getActivity(
+                app,
+                11,
+                Intent(app, MainActivity::class.java)
+                    .putExtra(MainActivity.EXTRA_OPEN_LIVE, true)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val targetStop = ride.route.stops.getOrNull(alarm.stopIdx)
+            val remKm = targetStop?.let { (it.distanceKm - snap.progressKm).coerceAtLeast(0.0) }
+            val body = buildString {
+                append("${ride.trainNo} ${ride.trainName} is approaching ${alarm.stationName} (${alarm.stationCode})")
+                if (remKm != null && remKm > 0.2) append(" · ${"%.1f".format(Locale.US, remKm)} km away")
+                etaMs?.let { append(" · ETA ${RideText.etaClock(it)}") }
+            }
+            val notif = NotificationCompat.Builder(app, ALARM_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_train)
+                .setContentTitle("Approaching ${alarm.stationName} (${alarm.stationCode})")
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setAutoCancel(true)
+                .setDefaults(NotificationCompat.DEFAULT_ALL)
+                .setVibrate(longArrayOf(0, 450, 250, 450, 250, 600))
+                .setContentIntent(openLiveIntent)
+                .build()
+            val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.notify(ALARM_NOTIF_ID, notif)
+        } catch (_: Throwable) {
+        }
+    }
+
     // ------------------------------------------------------------------ engine events
 
     private fun onGps(location: Location) {
@@ -261,12 +352,13 @@ object TrackingController {
         val lat = location.latitude
         val lng = location.longitude
         val acc = if (location.hasAccuracy()) location.accuracy else 80f
+        val speedMs = if (location.hasSpeed()) location.speed else null
         if (acc <= 60f) lastGpsFix = GpsFix(lat, lng, acc.toDouble(), now)
         scope.launch {
             withContext(engineDispatcher) {
                 if (gen != generation) return@withContext
                 val eng = engine ?: return@withContext
-                eng.onGps(ts, lat, lng, acc)
+                eng.onGps(ts, lat, lng, acc, speedMs)
                 publish(eng, gen)
             }
         }
@@ -309,6 +401,12 @@ object TrackingController {
         }
     }
 
+    /** Anchors the train at the current next stop (triggered from ongoing notification quick action). */
+    fun anchorNextStop() {
+        val nextIdx = _snapshot.value?.nextStopIdx ?: return
+        manualAnchor(nextIdx)
+    }
+
     private suspend fun tick() {
         val gen = generation
         withContext(engineDispatcher) {
@@ -325,6 +423,10 @@ object TrackingController {
         val snap = eng.snapshot(now)
         if (gen != generation) return
         _snapshot.value = snap
+        val ride = _active.value
+        if (ride != null) {
+            checkWakeUpAlarm(gen, ride, eng, snap)
+        }
         recordMarkIfNeeded(gen, snap)
         maybeNotify(gen, snap, forceNotify)
     }
@@ -431,14 +533,30 @@ object TrackingController {
         }
     }
 
-    // ------------------------------------------------------------------ notification
+    // ------------------------------------------------------------------ notifications
 
-    private fun ensureChannel(context: Context) {
+    private fun ensureChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val ch = NotificationChannel(CHANNEL_ID, "Live ride tracking", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Ongoing train position while a ride is being tracked"
+                description = "Ongoing train position, ETA, and route progress while tracking"
                 setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            nm.createNotificationChannel(ch)
+        }
+        if (nm.getNotificationChannel(ALARM_CHANNEL_ID) == null) {
+            val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val ch = NotificationChannel(ALARM_CHANNEL_ID, "Station wake-up alarms", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Alerts when your train approaches a selected wake-up station"
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 450, 250, 450, 250, 600)
+                setSound(alarmUri, attrs)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             nm.createNotificationChannel(ch)
@@ -449,9 +567,10 @@ object TrackingController {
         val ride = _active.value ?: return
         if (gen != generation) return
         val now = System.currentTimeMillis()
+        val pctBucket = if (snap.totalKm > 0.0) ((snap.progressKm / snap.totalKm) * 100.0).roundToInt() else 0
         val key = listOf(
             snap.status, snap.source, snap.delayMin, snap.nextStopIdx, snap.estimated,
-            snap.nextEtaAt?.div(60_000L), snap.currentStopIdx, snap.arrived,
+            snap.nextEtaAt?.div(60_000L), snap.currentStopIdx, snap.arrived, pctBucket,
         ).joinToString("|")
         if (!force && key == lastNotifyKey && now - lastNotifyAt < 60_000L) return
         if (!force && now - lastNotifyAt < NOTIFY_MIN_INTERVAL_MS) return
@@ -465,11 +584,13 @@ object TrackingController {
     }
 
     private fun buildNotification(ride: ActiveRide, snap: RideSnapshot?): Notification {
-        ensureChannel(app)
+        ensureChannels(app)
         val contentIntent = PendingIntent.getActivity(
             app,
             1,
-            Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            Intent(app, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN_LIVE, true)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val stopIntent = PendingIntent.getForegroundService(
@@ -478,22 +599,40 @@ object TrackingController {
             Intent(app, TrainTrackingService::class.java).setAction(TrainTrackingService.ACTION_STOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val title = "${ride.trainNo} ${ride.trainName}"
+        val nextStop = snap?.nextStopIdx?.let { ride.route.stops.getOrNull(it) }
+        val progressMax = 1000
+        val progressVal = if (ride.route.totalKm > 0.0 && snap != null) {
+            ((snap.progressKm / ride.route.totalKm).coerceIn(0.0, 1.0) * progressMax).roundToInt()
+        } else 0
+        val indeterminate = snap == null || snap.status == TrackStatus.SEARCHING
+
+        val title = "${ride.trainNo} · ${ride.trainName}"
         val line = RideText.statusLine(ride, snap)
-        return NotificationCompat.Builder(app, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(app, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_train)
             .setContentTitle(title)
             .setContentText(line)
             .setStyle(NotificationCompat.BigTextStyle().bigText(line))
+            .setProgress(progressMax, progressVal, indeterminate)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentIntent)
-            .addAction(0, "End ride", stopIntent)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+
+        if (nextStop != null && snap.status != TrackStatus.ARRIVED) {
+            val reachedIntent = PendingIntent.getForegroundService(
+                app,
+                3,
+                Intent(app, TrainTrackingService::class.java).setAction(TrainTrackingService.ACTION_REACHED_NEXT),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            builder.addAction(0, "Reached ${nextStop.code}", reachedIntent)
+        }
+        builder.addAction(0, "End ride", stopIntent)
+        return builder.build()
     }
 
     /** Notification to hand to startForeground; null when there is no active ride. */

@@ -47,14 +47,27 @@ def read_db_version(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Publish a RailTrace database pack via the Worker admin API")
+    ap = argparse.ArgumentParser(description="Publish a RailTrace database pack via the Supabase or Worker admin API")
     ap.add_argument("--db", required=True, help="Path to the built rail.db")
-    ap.add_argument("--url", required=True, help="Direct HTTPS URL where rail.db is hosted")
-    ap.add_argument("--worker", default=os.environ.get("RAILTRACE_WORKER", ""), help="Worker base URL")
-    ap.add_argument("--token", default=os.environ.get("ADMIN_TOKEN", ""), help="ADMIN_TOKEN secret")
+    ap.add_argument("--url", required=True, help="Direct HTTPS URL where rail.db is hosted (e.g. Supabase Storage db-packs or GitHub Release)")
+    ap.add_argument(
+        "--api", "--worker", dest="worker",
+        default=os.environ.get("RAILTRACE_API_URL") or os.environ.get("RAILTRACE_SUPABASE_URL") or os.environ.get("RAILTRACE_WORKER", ""),
+        help="Backend base URL (e.g. https://<ref>.supabase.co/functions/v1/railtrace-api)",
+    )
+    ap.add_argument(
+        "--token",
+        default=os.environ.get("ADMIN_TOKEN") or os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""),
+        help="ADMIN_TOKEN or SUPABASE_SERVICE_ROLE_KEY secret",
+    )
+    ap.add_argument(
+        "--apikey",
+        default=os.environ.get("SUPABASE_ANON_KEY", ""),
+        help="Optional Supabase apikey header",
+    )
     ap.add_argument("--version", default=None, help="Pack version (default: db_version from the database)")
     ap.add_argument("--notes", default="", help="Short human-readable notes")
-    ap.add_argument("--dry-run", action="store_true", help="Print the payload without calling the Worker")
+    ap.add_argument("--dry-run", action="store_true", help="Print the payload without calling the backend")
     args = ap.parse_args()
 
     if not os.path.isfile(args.db):
@@ -73,22 +86,28 @@ def main():
         print(json.dumps(payload, indent=2))
         return
     if not args.worker or not args.token:
-        sys.exit("--worker and --token (or RAILTRACE_WORKER / ADMIN_TOKEN env vars) are required")
+        sys.exit("--api/--worker and --token (or RAILTRACE_API_URL / ADMIN_TOKEN env vars) are required")
 
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {args.token}",
+        "User-Agent": "RailTrace-publish/2.0",
+    }
+    if args.apikey:
+        headers["apikey"] = args.apikey
     req = urllib.request.Request(
         args.worker.rstrip("/") + "/v1/packs",
         data=json.dumps(payload).encode("utf-8"),
         method="POST",
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {args.token}",
-                 "User-Agent": "RailTrace-publish/1.0"},
+        headers=headers,
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
-            print("Worker says:", resp.read().decode("utf-8"))
+            print("Backend says:", resp.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        sys.exit(f"Worker returned HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:300]}")
+        sys.exit(f"Backend returned HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:300]}")
     except Exception as e:  # noqa: BLE001
-        sys.exit(f"Could not reach worker: {e}")
+        sys.exit(f"Could not reach backend: {e}")
     print(f"Published. Check: curl {args.worker.rstrip('/')}/v1/packs/latest")
 
 

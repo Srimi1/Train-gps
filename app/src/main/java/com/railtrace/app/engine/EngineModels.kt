@@ -67,6 +67,51 @@ data class TowerCandidate(
     val samples: Int = 0,
 )
 
+/** Station wake-up alarm configured by the rider during an active ride. */
+data class WakeUpAlarm(
+    val stopIdx: Int,
+    val stationCode: String,
+    val stationName: String,
+    /** Trigger when remaining distance along route is <= leadKm (0 disables distance trigger). */
+    val leadKm: Double = 10.0,
+    /** Trigger when ETA countdown to the stop is <= leadMin minutes (0 disables time trigger). */
+    val leadMin: Int = 15,
+    val triggered: Boolean = false,
+)
+
+/** Pure-Kotlin evaluator for station wake-up alarm trigger conditions. */
+object WakeUpAlarmEvaluator {
+    fun shouldTrigger(
+        alarm: WakeUpAlarm,
+        route: TrainRoute,
+        snapshot: RideSnapshot,
+        expectedStopEtaMs: Long? = null,
+    ): Boolean {
+        if (alarm.triggered) return false
+        val target = route.stops.getOrNull(alarm.stopIdx) ?: return false
+
+        // Already crossed or arrived at/past the target stop.
+        if (snapshot.arrived) return true
+        val curIdx = snapshot.currentStopIdx
+        if (curIdx != null && curIdx >= alarm.stopIdx) return true
+        if (snapshot.lastStationIdx >= alarm.stopIdx) return true
+
+        // Distance-based trigger when route distances are known.
+        if (alarm.leadKm > 0.0 && target.distanceKm > 0.0) {
+            val remainingKm = target.distanceKm - snapshot.progressKm
+            if (remainingKm <= alarm.leadKm) return true
+        }
+
+        // Time-based trigger when delay-adjusted ETA to the target stop is known.
+        if (alarm.leadMin > 0 && expectedStopEtaMs != null && snapshot.now > 0L) {
+            val remainingMs = expectedStopEtaMs - snapshot.now
+            if (remainingMs <= alarm.leadMin * 60_000L) return true
+        }
+
+        return false
+    }
+}
+
 /** Snapshot of what the engine currently believes. Immutable; safe to hand to the UI. */
 data class RideSnapshot(
     val status: TrackStatus = TrackStatus.SEARCHING,
@@ -97,6 +142,11 @@ data class RideSnapshot(
     val lastGpsAccuracy: Float? = null,
     val lastGpsAt: Long? = null,
     val lastCellAt: Long? = null,
+    /** Smoothed live GPS speed in km/h while GPS is fresh; null when unavailable or stale. */
+    val speedKmh: Float? = null,
+    /** Last accepted GPS coordinates for offline route map accuracy ring rendering. */
+    val lastGpsLat: Double? = null,
+    val lastGpsLng: Double? = null,
 )
 
 data class EngineOptions(

@@ -56,6 +56,11 @@ class RideEngine(
     private var source: FixSource? = null
     private var lastGpsTs: Long? = null
     private var lastGpsAcc: Float? = null
+    private var lastGpsLat: Double? = null
+    private var lastGpsLng: Double? = null
+    private var prevAcceptedGpsTs: Long? = null
+    private var prevAcceptedGpsKm: Double? = null
+    private var smoothedSpeedKmh: Float? = null
     private var lastCellTs: Long? = null
     private var lastCellLabel: String? = null
     private var lastMatchScore: Double = 0.0
@@ -212,7 +217,7 @@ class RideEngine(
         return Snap(km, sqrt(bestD2) * 1000.0)
     }
 
-    fun onGps(ts: Long, lat: Double, lng: Double, accuracyM: Float) {
+    fun onGps(ts: Long, lat: Double, lng: Double, accuracyM: Float, reportedSpeedMs: Float? = null) {
         if (accuracyM > opts.gpsMaxAccuracyM) return
         lastGpsTs = ts
         lastGpsAcc = accuracyM
@@ -228,6 +233,33 @@ class RideEngine(
             if (gapAhead > maxAdv + 3.0) return   // teleport ahead: ignore
             if (gapAhead < -4.0) return            // behind confirmed floor: ignore
         }
+
+        // Update smoothed GPS speed (prefer hardware Doppler speed when valid, else route delta/dt).
+        val rawSpeedKmh: Float? = when {
+            reportedSpeedMs != null && reportedSpeedMs.isFinite() && reportedSpeedMs >= 0f -> {
+                (reportedSpeedMs * 3.6f).coerceIn(0f, opts.maxSpeedKmh.toFloat())
+            }
+            else -> {
+                val prevTs = prevAcceptedGpsTs
+                val prevKm = prevAcceptedGpsKm
+                if (prevTs != null && prevKm != null) {
+                    val dtSec = (ts - prevTs) / 1000.0
+                    if (dtSec in 2.0..180.0) {
+                        val deltaKm = max(0.0, km - prevKm)
+                        ((deltaKm / dtSec) * 3600.0).toFloat().coerceIn(0f, opts.maxSpeedKmh.toFloat())
+                    } else null
+                } else null
+            }
+        }
+        if (rawSpeedKmh != null) {
+            val prev = smoothedSpeedKmh
+            smoothedSpeedKmh = if (prev == null) rawSpeedKmh else (0.45f * rawSpeedKmh + 0.55f * prev)
+        }
+        prevAcceptedGpsTs = ts
+        prevAcceptedGpsKm = km
+        lastGpsLat = lat
+        lastGpsLng = lng
+
         anchorKm = km
         anchorTs = ts
         floorKm = max(floorKm, km)
@@ -440,6 +472,13 @@ class RideEngine(
             else -> (0.5f * exp(-(age - freshWindow).coerceAtLeast(0L).toDouble() / 300_000.0)).toFloat()
         }
 
+        val gpsAge = prevAcceptedGpsTs?.let { now - it } ?: Long.MAX_VALUE
+        val liveSpeed: Float? = when {
+            arrived -> 0f
+            gpsAge in 0L..GPS_FRESH_MS -> smoothedSpeedKmh
+            else -> null
+        }
+
         return RideSnapshot(
             status = status,
             source = source,
@@ -464,6 +503,9 @@ class RideEngine(
             lastGpsAccuracy = lastGpsAcc,
             lastGpsAt = lastGpsTs,
             lastCellAt = lastCellTs,
+            speedKmh = liveSpeed,
+            lastGpsLat = lastGpsLat,
+            lastGpsLng = lastGpsLng,
         )
     }
 

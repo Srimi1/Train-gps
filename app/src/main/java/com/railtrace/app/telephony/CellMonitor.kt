@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package com.railtrace.app.telephony
 
 import android.content.Context
@@ -55,7 +57,6 @@ class CellMonitor(
                 registered = cb
             } else {
                 val listener = createLegacyListener()
-                @Suppress("DEPRECATION")
                 tm.listen(listener, PhoneStateListener.LISTEN_CELL_INFO)
                 registered = listener
             }
@@ -69,16 +70,17 @@ class CellMonitor(
         handler.postDelayed(pollTask, POLL_MS)
     }
 
-    @Suppress("DEPRECATION")
     private fun createLegacyListener(): PhoneStateListener =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             object : PhoneStateListener(executor) {
+                @Deprecated("Legacy API 26-30 callback")
                 override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>?) {
                     handler.post { emit(cellInfo ?: emptyList()) }
                 }
             }
         } else {
             object : PhoneStateListener() {
+                @Deprecated("Legacy API 26-30 callback")
                 override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>?) {
                     handler.post { emit(cellInfo ?: emptyList()) }
                 }
@@ -93,7 +95,6 @@ class CellMonitor(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 (registered as? TelephonyCallback)?.let { tm.unregisterTelephonyCallback(it) }
             } else {
-                @Suppress("DEPRECATION")
                 (registered as? PhoneStateListener)?.let { tm.listen(it, PhoneStateListener.LISTEN_NONE) }
             }
         } catch (_: Throwable) {

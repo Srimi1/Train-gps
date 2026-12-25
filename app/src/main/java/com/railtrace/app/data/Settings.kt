@@ -4,13 +4,47 @@ import android.content.Context
 import com.railtrace.app.BuildConfig
 import java.util.UUID
 
+/** User-selectable Material 3 themes built on the MySkap Paper & Cobalt gamut. */
+enum class ThemeMode(val label: String) {
+    PAPER("Paper"),
+    DARK("Navy"),
+    AMOLED("AMOLED"),
+    SYSTEM("System"),
+    ;
+
+    companion object {
+        fun fromStored(value: String?): ThemeMode =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PAPER
+    }
+}
+
 /** App preferences (SharedPreferences). Cheap to construct; do not cache instances. */
 class Settings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("railtrace", Context.MODE_PRIVATE)
 
     var backendUrl: String
-        get() = (prefs.getString(KEY_BACKEND, null) ?: BuildConfig.DEFAULT_BACKEND_URL).trim().trimEnd('/')
+        get() {
+            val stored = prefs.getString(KEY_BACKEND, null)
+            return (stored ?: BuildConfig.DEFAULT_BACKEND_URL).trim().trimEnd('/')
+        }
         set(value) = prefs.edit().putString(KEY_BACKEND, value.trim().trimEnd('/')).apply()
+
+    var supabaseAnonKey: String
+        get() {
+            val stored = prefs.getString(KEY_ANON_KEY, null)
+            return (stored ?: BuildConfig.DEFAULT_SUPABASE_ANON_KEY).trim()
+        }
+        set(value) = prefs.edit().putString(KEY_ANON_KEY, value.trim()).apply()
+
+    fun resetBackendToDefault() {
+        prefs.edit()
+            .remove(KEY_BACKEND)
+            .remove(KEY_ANON_KEY)
+            .apply()
+    }
+
+    val isUsingDefaultBackend: Boolean
+        get() = backendUrl == BuildConfig.DEFAULT_BACKEND_URL.trim().trimEnd('/')
 
     var surveyEnabled: Boolean
         get() = prefs.getBoolean(KEY_SURVEY, false)
@@ -42,8 +76,31 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_PACK_FILE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PACK_FILE, value).apply()
 
+    var themeMode: ThemeMode
+        get() = ThemeMode.fromStored(prefs.getString(KEY_THEME_MODE, null))
+        set(value) = prefs.edit().putString(KEY_THEME_MODE, value.name).apply()
+
+    var keepScreenOnLive: Boolean
+        get() = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true)
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
+
+    var onboardingDone: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_DONE, value).apply()
+
+    /** Default wake-up alarm lead distance in km (0 disables distance lead). */
+    var defaultAlarmLeadKm: Int
+        get() = prefs.getInt(KEY_ALARM_LEAD_KM, 10)
+        set(value) = prefs.edit().putInt(KEY_ALARM_LEAD_KM, value.coerceIn(0, 100)).apply()
+
+    /** Default wake-up alarm lead time in minutes (0 disables time lead). */
+    var defaultAlarmLeadMin: Int
+        get() = prefs.getInt(KEY_ALARM_LEAD_MIN, 15)
+        set(value) = prefs.edit().putInt(KEY_ALARM_LEAD_MIN, value.coerceIn(0, 120)).apply()
+
     private companion object {
         const val KEY_BACKEND = "backend_url"
+        const val KEY_ANON_KEY = "supabase_anon_key"
         const val KEY_SURVEY = "survey_enabled"
         const val KEY_DEVICE = "device_id"
         const val KEY_UPLOADED_TOTAL = "uploaded_total"
@@ -51,5 +108,10 @@ class Settings(context: Context) {
         const val KEY_LAST_UPLOAD_AT = "last_upload_at"
         const val KEY_PACK_VERSION = "pack_version"
         const val KEY_PACK_FILE = "pack_file"
+        const val KEY_THEME_MODE = "theme_mode"
+        const val KEY_KEEP_SCREEN_ON = "keep_screen_on_live"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val KEY_ALARM_LEAD_KM = "alarm_lead_km"
+        const val KEY_ALARM_LEAD_MIN = "alarm_lead_min"
     }
 }

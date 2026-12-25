@@ -1,27 +1,51 @@
 package com.railtrace.app.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.railtrace.app.engine.RideSnapshot
+import com.railtrace.app.engine.FixSource
 import com.railtrace.app.engine.TrackStatus
-import com.railtrace.app.tracking.RideText
+import com.railtrace.app.ui.theme.RailTheme
 
-fun delayColor(delayMin: Int?): Color = when {
-    delayMin == null -> Palette.Muted
-    delayMin >= 3 -> Palette.Red
-    delayMin <= -3 -> Palette.Blue
-    else -> Palette.Green
-}
-
-fun statusColor(status: TrackStatus?): Color = when (status) {
-    TrackStatus.TRACKING -> Palette.Green
-    TrackStatus.STALE -> Palette.Amber
-    TrackStatus.ARRIVED -> Palette.Blue
-    else -> Palette.Muted
+@Composable
+fun delayColor(delayMin: Int?): Color {
+    val c = RailTheme.colors
+    return when {
+        delayMin == null -> c.muted
+        delayMin >= 3 -> c.red
+        delayMin <= -3 -> c.blue
+        else -> c.green
+    }
 }
 
 @Composable
-fun StatusPill(snap: RideSnapshot?, modifier: Modifier = Modifier) {
-    Pill(RideText.statusLabel(snap), statusColor(snap?.status), modifier)
+fun statusColor(status: TrackStatus?): Color {
+    val c = RailTheme.colors
+    return when (status) {
+        TrackStatus.TRACKING -> c.green
+        TrackStatus.STALE -> c.amber
+        TrackStatus.ARRIVED -> c.blue
+        else -> c.amber
+    }
+}
+
+@Composable
+fun sourceColor(source: FixSource?): Color {
+    val c = RailTheme.colors
+    return when (source) {
+        FixSource.GPS -> c.green
+        FixSource.CELL -> c.blue
+        FixSource.MANUAL -> c.amber
+        null -> c.muted
+    }
+}
+
+@Composable
+fun sourceStringColor(source: String): Color {
+    val c = RailTheme.colors
+    return when (source.uppercase()) {
+        "GPS" -> c.green
+        "CELL" -> c.blue
+        "MANUAL" -> c.amber
+        else -> c.muted
+    }
 }
