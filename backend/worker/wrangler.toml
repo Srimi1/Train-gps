@@ -1,0 +1,17 @@
+name = "railtrace-backend"
+main = "src/index.js"
+compatibility_date = "2026-09-01"
+workers_dev = true
+
+# D1 binding. Create the database once with:
+#   wrangler d1 create railtrace
+# then paste the printed database_id below (or rely on `wrangler d1 create` updating this file).
+[[d1_databases]]
+binding = "DB"
+database_name = "railtrace"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+# Public URL prefix of this worker is not needed at runtime; the app is configured with it.
+# Optional: restrict which app versions may upload (comma separated, empty = allow all).
+ALLOWED_APP_VERSIONS = ""
