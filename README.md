@@ -1,171 +1,311 @@
+<div align="center">
+
+<img src="docs/media/banner-hero.jpg" alt="RailTrace v2.0 — Offline Indian Railways Live Train Tracker with 360° 3D Globe & Animated Express Train" width="100%" />
+
+<br />
+<br />
+
 # RailTrace
 
-**Offline-first live train tracking for Indian Railways, built for Android.**
+**100% Offline-First Live Train Tracker for Indian Railways — Built for Android.**
 
-RailTrace follows your train using the phone's GPS and cell-tower observations matched against a complete all-India timetable and cell-tower database bundled inside the APK. It works with **zero internet, zero login, zero ads, and zero third-party analytics**. An optional **Supabase** backend powers opt-in crowdsourced tower surveys and SHA-256 verified over-the-air database updates.
+[![Release v2.0.0](https://img.shields.io/badge/Release-v2.0.0-145CFF?style=for-the-badge&logo=github)](https://github.com/Srimi1/Train-gps/releases/tag/v2.0.0)
+[![Download APK](https://img.shields.io/badge/Download-app--release.apk_(33.1_MB)-006842?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B_(API_26–36)-111316?style=for-the-badge&logo=android&logoColor=3DDC84)](app/build.gradle.kts)
+[![Kotlin 2.3.21](https://img.shields.io/badge/Kotlin-2.3.21-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-0D347F?style=for-the-badge&logo=jetpackcompose&logoColor=white)](DESIGN.md)
+[![100% Offline](https://img.shields.io/badge/Offline-GPS_%2B_1.67M_Towers-FFCC54?style=for-the-badge&logoColor=111316)](#how-it-works)
+[![Supabase](https://img.shields.io/badge/Backend-Supabase_(Optional)-3ECF8E?style=for-the-badge&logo=supabase&logoColor=111316)](#supabase-backend-optional)
+[![License](https://img.shields.io/badge/License-Apache_2.0-4E4F4C?style=for-the-badge)](LICENSE)
 
-| | |
+<br />
+
+[Download v2.0.0 APK](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk) ·
+[Live Demo & Video](#live-demo--walkthrough) ·
+[Screenshots](#screenshots) ·
+[How It Works](#how-it-works) ·
+[Build from Source](#build-from-source) ·
+[Supabase Backend](#supabase-backend-optional) ·
+[Design System](DESIGN.md)
+
+</div>
+
+---
+
+RailTrace tracks your train across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a complete all-India timetable and cell-tower SQLite database bundled right inside the APK (**5,208 trains · 8,990 stations · 417,080 stops · 1,679,298 cell towers**).
+
+It works in **airplane mode (GPS)** or **zero mobile data (GPS + Cell Towers)** — with **zero mandatory login, zero ads, zero tracking SDKs, and zero `READ_PHONE_STATE` permission**.
+
+---
+
+## Live Demo & Walkthrough
+
+<div align="center">
+
+<img src="docs/media/railtrace-globe-train-demo.gif" alt="RailTrace v2.0.0 Live 360° India Rail Globe and Speed-Reactive Animated Express Train Demo" width="92%" />
+
+<br />
+
+**Interactive 360° 3D India Rail Globe (real `12951` coordinates from `rail.db`) + Speed-Reactive Animated Express Train**
+
+> **Watch the Full HD Product Walkthrough Video (1280×720 MP4):**
+> [**`docs/media/railtrace-v2-demo.mp4`**](docs/media/railtrace-v2-demo.mp4)
+
+</div>
+
+---
+
+## Screenshots
+
+Crafted with the **MySkap Editorial Paper & Electric Cobalt** color gamut ([`DESIGN.md`](DESIGN.md)) — warm high-contrast paper (`#F4F0E7`) for bright train windows, electric cobalt (`#145CFF`) and royal navy (`#0D347F`) instrument bands, tabular numerals (`tnum`), and switchable **Midnight Navy** & **AMOLED** night themes.
+
+<table>
+  <tr>
+    <td align="center" width="20%">
+      <img src="docs/media/screen-home-globe.jpg" alt="Home Command Center with 360° Globe" width="100%" /><br />
+      <strong>1. Home & 360° Globe</strong><br />
+      <sub>Editorial Paper · Drag-to-spin India corridors & quick launch</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/media/screen-search-s2s.jpg" alt="Station-to-Station Search" width="100%" /><br />
+      <strong>2. Station-to-Station</strong><br />
+      <sub>Instant offline From → To lookup, category chips & favorites</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/media/screen-live-timeline.jpg" alt="Flagship Live Ride Timeline" width="100%" /><br />
+      <strong>3. Live Ride Timeline</strong><br />
+      <sub>Animated express train, GPS speed, delay-adjusted ETAs & alarms</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/media/screen-live-globe.jpg" alt="Live 360° 3D Orbit View" width="100%" /><br />
+      <strong>4. Live 360° 3D Globe</strong><br />
+      <sub>Active train's real rail.db route & pulsing beacon in 3D</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/media/screen-navy-dark-map.jpg" alt="Midnight Navy Offline 2D Map" width="100%" /><br />
+      <strong>5. Midnight Navy Map</strong><br />
+      <sub>100% offline 2D vector polyline, pinch-zoom & GPS ring</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Download & Install (v2.0.0)
+
+Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.0.0`](https://github.com/Srimi1/Train-gps/releases/tag/v2.0.0)**:
+
+| Artifact | File Size | SHA-256 Checksum |
+| --- | --- | --- |
+| **[`app-release.apk`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk)** *(R8 minified)* | `34,686,344` bytes (**33.08 MiB**) | `6a31ba9758514059aeac39dab938cab52a209a397ed36ca584288d7f470cdba8` |
+| `app-debug.apk` *(local dev build)* | `57,219,392` bytes (**54.57 MiB**) | `ae36fe0cb9f923dbc86d19c715b4313dad17bc59891572a7ffecf02db6deaa97` |
+
+### Quick Start
+1. **Install**: Download [`app-release.apk`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk) on Android 8.0+ (or run `adb install -r app-release.apk`).
+2. **Permissions**: On first launch, follow (or skip) the lightweight Onboarding Guide to grant **Precise Location** (for GPS + serving cell towers), **Notifications** (Android 13+ live progress & wake-up alarms), and optional **Unrestricted Battery** for overnight journeys.
+3. **Track**: Search any train number/name or **From → To** station pair → tap **Nearest (GPS)** or pick your boarding station → **Start Live Tracking**.
+
+> **Signing note**: The `v2.0.0` release APK is signed with the project's local keystore so it can be sideloaded immediately. If distributing on Google Play or long-term channels, configure your own `keystore.properties` (see [Signing](#signing)).
+
+---
+
+## How It Works
+
+RailTrace runs a deterministic, pure-Kotlin sensor-fusion tracking engine ([`RideEngine.kt`](app/src/main/java/com/railtrace/app/engine/RideEngine.kt)) completely on-device inside a foreground Android service ([`TrainTrackingService.kt`](app/src/main/java/com/railtrace/app/tracking/TrainTrackingService.kt)).
+
+### End-to-End Architecture & Sensor Fusion Pipeline
+
+```mermaid
+flowchart TD
+    subgraph SENSORS["On-Device Sensors (Zero Internet Required)"]
+        GPS["GpsMonitor<br/>Lat/Lng · Accuracy · Speed"]
+        CELL["CellMonitor + CellReader<br/>GSM / UMTS / LTE / 5G NR CellInfo<br/>(No READ_PHONE_STATE)"]
+        MANUAL["User Manual Anchor<br/>'Reached Next Stop' / Station Picker"]
+    end
+
+    subgraph LOCALDB["Bundled Offline SQLite (93.3 MB in APK)"]
+        RAILDB["rail.db (v2026.12.2)<br/>5,208 Trains · 8,990 Stations<br/>417,080 Stops · 1,679,298 Cell Towers"]
+        USERDB["user.db (Schema v2)<br/>Ride History · Crossings<br/>Favorites · Survey Queue"]
+    end
+
+    subgraph ENGINE["Pure-Kotlin RideEngine (19/19 JVM Tests)"]
+        SNAP["GPS Polyline Snapper<br/>Acc ≤ 300m · ≤ 15km corridor<br/>Teleport Rejection & Smoothed km/h"]
+        MATCH["Cell Tower Matcher<br/>Score = (0.55·sDist + 0.25·sSeq + 0.20·sTime) × sKey"]
+        DELAY["Rolling Median Delay<br/>Last 5 crossings / 9-sample window<br/>Local Midnight Rebase"]
+        ALARM["WakeUpAlarmEvaluator<br/>Remaining km & ETA min trigger"]
+    end
+
+    subgraph UI["Jetpack Compose UI & System Integration"]
+        LIVE["LiveRideScreen<br/>Timeline · 2D Vector Map · 360° 3D Globe<br/>Speed-Reactive Express Train"]
+        NOTIF["Ongoing Foreground Notification<br/>Progress Bar · Deep-Link · Quick Actions"]
+        WAKE["High-Priority Wake-Up Alert<br/>Sound & Vibration Before Arrival"]
+    end
+
+    subgraph CLOUD["Optional Supabase Backend (Opt-In Only)"]
+        SUPA["Supabase Edge Function (railtrace-api)<br/>Postgres + Strict RLS + db-packs Storage"]
+    end
+
+    GPS --> SNAP
+    CELL --> RAILDB
+    RAILDB --> MATCH
+    MANUAL --> DELAY
+
+    SNAP --> DELAY
+    MATCH --> DELAY
+    DELAY --> ALARM
+    DELAY --> USERDB
+
+    DELAY --> LIVE
+    DELAY --> NOTIF
+    ALARM --> WAKE
+
+    USERDB -. "Opt-in only (OFF by default)<br/>Anonymous tower surveys" .-> SUPA
+    SUPA -. "SHA-256 verified OTA rail.db" .-> RAILDB
+```
+
+### Inside the 4 Core Subsystems
+
+1. **GPS Polyline Snapping & Live Speed (`RideEngine.kt`)**
+   - Every valid GPS fix (`accuracy ≤ 300 m`) is projected onto the active train's stop-to-stop geographic polyline (`lat`/`lng` from `rail.db`).
+   - Fixes more than `15 km` off-corridor or exhibiting physically implausible teleport jumps are rejected automatically.
+   - Consecutive valid fixes compute an exponentially smoothed live train speed (`km/h`), driving both the telemetry readout and the **Animated Express Train** velocity.
+2. **Offline Cell-Tower Matching (`CellMonitor.kt` + `RailDb.kt`)**
+   - Inside metal AC coaches or deep rural stretches where GPS weakens, `CellReader` reads serving GSM / UMTS / LTE / 5G NR `CellInfo` tuples `(radio, mcc, mnc, area, cell)` — **without** requesting `READ_PHONE_STATE`.
+   - `RailDb` queries the indexed **1,679,298-tower** table (`cell_towers`) and scores candidate corridor points using distance, forward route sequence, schedule time consistency, and key-match confidence:
+     $$\text{score} = (0.55 \cdot s_{\text{dist}} + 0.25 \cdot s_{\text{seq}} + 0.20 \cdot s_{\text{time}}) \times s_{\text{key}}$$
+   - While fresh GPS (`≤ 75 s`) is available, GPS takes precedence; when GPS drops, cell towers seamlessly maintain live progress and ETAs.
+3. **Rolling Median Delay & Station Wake-Up Alarms (`WakeUpAlarmEvaluator`)**
+   - Schedules are anchored to local midnight and adjusted by the rolling median delay across recent station crossings (filtering single-point noise).
+   - Tap any upcoming stop on the Live Timeline to arm a **Wake-Up Alarm** (`5 / 10 / 20 km` before arrival and/or `10 / 15 / 30 min` before delay-adjusted ETA). `TrackingController` triggers a high-priority notification with sound & vibration so you never sleep past your station.
+4. **100% Offline 360° 3D Globe & 2D Vector Map (`Interactive360Globe.kt`, `OfflineRouteMapCanvas.kt`)**
+   - Both visualizers are pure Jetpack Compose `Canvas` — zero WebViews, zero Google Maps / Mapbox SDKs, and zero network tile requests.
+   - `Interactive360Globe` implements a real 3D orthographic spherical projection with drag-to-spin inertia, pinch-to-zoom, India coastlines, Golden Quadrilateral corridors, and your active train's live `(lat, lng)` route plotted directly on the globe.
+
+---
+
+## Key Features (v2.0.0)
+
+| Category | Capabilities |
 | --- | --- |
-| Package | `com.railtrace.app` |
-| Version | `2.0.0` (`versionCode 2`) |
-| Minimum Android | 8.0 (API 26), target/compile API 36 |
-| UI & Design System | Material 3 Jetpack Compose (BOM `2026.01.01`) · **MySkap Editorial Paper & Cobalt** gamut (`DESIGN.md`) |
-| Bundled database | `2026.12.2` — 5,208 trains, 8,990 stations, 417,080 scheduled stops, 1,679,298 mapped cell towers (93.3 MB, ~32.5 MB compressed in APK) |
-| Release APK | `app/build/outputs/apk/release/app-release.apk` — 34,686,344 bytes (33.08 MiB), SHA-256 `6a31ba9758514059aeac39dab938cab52a209a397ed36ca584288d7f470cdba8` |
-| Debug APK | `app/build/outputs/apk/debug/app-debug.apk` — 57,219,392 bytes (54.57 MiB), SHA-256 `ae36fe0cb9f923dbc86d19c715b4313dad17bc59891572a7ffecf02db6deaa97` |
-
-The release APK is currently signed with the local debug keystore (see [Signing](#signing)) so it can be sideloaded immediately. Configure your own `keystore.properties` before publishing a long-lived Play Store or public release.
+| **Visual System & Themes** | 4 themes in Settings (**MySkap Paper**, **Midnight Navy**, **AMOLED Black**, **System**), tabular numerals (`tnum`), `3dp` editorial offset cards, reduced-motion compliant Lottie animations |
+| **Live Ride Experience** | 3-way view switcher (**Timeline** · **2D Vector Map** · **360° 3D Globe**), speed-reactive animated express train, proportional live train marker, collapsible passed stops, `"Center on Train"` FAB, searchable Position Correction sheet, End Ride confirmation |
+| **Discovery & Boarding** | Instant **Train Search** (number/name) + indexed **Station-to-Station** (`From → To`) search with autocomplete, swap button, train category filters, persisted Favorites, Recent Searches, `Day N` stop timelines, and **1-tap Nearest Station (GPS)** |
+| **Reliability & History** | Foreground notification with live progress bar + deep-link tap + `"Reached <next>"` action, first-run onboarding + OEM battery shortcut, full **Ride History** with station-by-station crossing logs & `"Track Again"` |
+| **Optional Cloud Sync** | Pre-wired **Supabase** backend with strict RLS, live connection & global stats check, opt-in crowdsourced cell-tower uploads (OFF by default), and SHA-256 verified OTA `rail.db` pack updates |
 
 ---
 
-## What's New in v2.0.0
+## Build from Source
 
-- **MySkap Editorial Paper & Electric Cobalt UI/UX (`DESIGN.md`)**:
-  - 4 themes selectable in Settings: **MySkap Paper** (default tactile warm paper `#F4F0E7` + electric cobalt `#145CFF` + deep royal navy `#0D347F` hero bands + `3dp` hard-offset ink shadows), **Midnight Navy**, **AMOLED**, and **System**.
-  - Tabular numerals (`tnum`) enforced across every clock, ETA, countdown, delay badge, distance, and speed readout.
-  - Lifecycle-safe Lottie vector animations (`lottie-compose:6.7.1`) and native Compose spring micro-interactions respecting Android's reduced-motion setting (`ANIMATOR_DURATION_SCALE == 0`).
-- **Interactive 360° 3D Spinning Globe (100% Offline)**:
-  - Native 60fps 3D orthographic spherical projection rendered directly in Compose `Canvas` — drag 360° freely and pinch-to-zoom with zero WebView and zero network.
-  - On **Home**: showcases India's golden railway corridors with animated luminous train pulses.
-  - On **Live Ride (`360° Globe` tab)**: plots your active train's real `(lat, lng)` route from `rail.db` directly across India on the 3D Earth with a live pulsing train beacon.
-- **Speed-Reactive Animated Express Train Scene**:
-  - Custom 60fps Compose Canvas express locomotive & coaches racing past parallax overhead catenary masts and sleepers, scaling animation velocity dynamically with your live GPS speed (`km/h`).
-- **Flagship Live Ride Screen (`Timeline` | `2D Map` | `360° Globe`)**:
-  - Live Telemetry Hero with smoothed GPS speed (`km/h`), delay readout, confidence bar, live-ticking fix age, and ETA countdown.
-  - Vertical railway timeline with dual-tone spine, smoothly animated proportional Train Position Marker, collapsible passed stops, `"Center on Train"` FAB, searchable full-route Position Correction sheet, and End Ride confirmation dialog.
-  - **100% Offline 2D Vector Route Map**: pinch-zoom, pan, collision-avoided station labels, clickable pins, and GPS accuracy ring.
-  - **Station Wake-Up Alarms**: tap any upcoming stop to set distance (`5/10/20 km`) and/or time (`10/15/30 min`) arrival alerts with high-priority sound & vibration notification.
-- **Smart Search & Station-to-Station Discovery**:
-  - Instant indexed **From → To station-to-station** search across `rail.db` with station autocomplete, swap button, category filter chips (`All`, `Rajdhani / Shatabdi`, `Superfast`, `Express`, `Passenger`, `Favorites`), persisted favorites, and recent searches (`UserDb` schema v2 with safe additive upgrade).
-- **Train Route Detail & Boarding Picker**:
-  - Visual vertical timeline with `Day N` dividers, halt durations, inline stop filter, and **1-tap "Nearest (GPS)"** station auto-detector.
-- **Ride History & Crossing Log**:
-  - Dedicated **History** tab + **Ride Log Detail** screen inspecting every recorded GPS/Cell/Manual station crossing, delete ride confirmation, and 1-tap **"Track This Train Again"**.
-- **Upgraded Foreground Notification**:
-  - Live journey progress bar, concise next-stop ETA + delay line, direct deep-link tap straight to `LiveRideScreen`, plus **"Reached &lt;next&gt;"** and **"End ride"** quick actions.
-- **Supabase Backend (`backend/supabase/`)**:
-  - Production Postgres schema with India bounding-box `CHECK` constraints, strict **Row Level Security (RLS)**, atomic deduplicating RPCs, public-read `db-packs` Storage bucket, and Deno Edge Function `railtrace-api`.
-
----
-
-## Install
-
-1. Copy `app/build/outputs/apk/release/app-release.apk` (or download from GitHub Releases) to your Android phone, or run `adb install -r app/build/outputs/apk/release/app-release.apk`.
-2. On first launch, complete or skip the **Onboarding Guide** to grant Precise Location (required for GPS + cell-tower reading), Notifications (Android 13+), and optional Unrestricted Battery for overnight journeys.
-3. Search a train or station pair → choose your boarding station → **Start Live Tracking**.
-
----
-
-## How Tracking Works
-
-The tracking engine is pure Kotlin (`app/src/main/java/com/railtrace/app/engine/RideEngine.kt`), verified by **19 pure-JVM unit tests** (`RideEngineTest` + `RailTraceV2Test`).
-
-- **Schedules** are anchored at local midnight and shifted by the rolling median delay (last up to 5 station-crossing offsets out of a 9-sample window).
-- **GPS fixes** (accuracy ≤ 300 m, within 15 km of the route polyline) snap onto the stop-coordinate polyline, reject implausible teleports, compute smoothed live speed (`km/h`), and update progress directly while fresh (75 s).
-- **Cell observations** (`CellInfo` via `TelephonyManager`: GSM/UMTS/LTE/NR) match against 1,679,298 mapped towers in `cell_towers` using distance, sequence, and schedule-time scoring. Never requests `READ_PHONE_STATE`.
-- **Manual anchors** ("Reached &lt;station&gt;" or searchable station picker) establish high-confidence anchors and rebase midnight if needed.
-- **Wake-up alarms** evaluate remaining route distance, delay-adjusted ETA countdown, and station crossings in `WakeUpAlarmEvaluator`.
-
----
-
-## Build
-
-Requirements: JDK 17+ and Android SDK (platform 36).
+### Requirements
+- **JDK 17+**
+- **Android SDK** (platform **API 36**, `minSdk 26`)
 
 ```bash
-# Pure-JVM unit tests (19 tests)
+# 1. Run pure-JVM unit tests (19 tests: RideEngineTest + RailTraceV2Test)
 ./gradlew --no-daemon :app:testDebugUnitTest
 
-# Android Lint
+# 2. Run Android Lint (0 errors)
 ./gradlew --no-daemon :app:lintDebug
 
-# Debug APK (cleartext allowed for local dev)
+# 3. Assemble Debug APK
 ./gradlew --no-daemon :app:assembleDebug
 
-# Release APK (minified & shrunk with R8)
+# 4. Assemble R8-minified Release APK
 ./gradlew --no-daemon :app:assembleRelease
 ```
 
-Override the baked-in Supabase endpoint or publishable anon key at build time (never embed `service_role` or `ADMIN_TOKEN`!):
+Override the default Supabase URL or publishable anon key at build time *(never embed `service_role` or `ADMIN_TOKEN` in an APK)*:
 
 ```bash
 ./gradlew --no-daemon :app:assembleRelease \
-  -Prailtrace.supabaseUrl=https://<your-ref>.supabase.co/functions/v1/railtrace-api \
+  -Prailtrace.supabaseUrl=https://<your-project-ref>.supabase.co/functions/v1/railtrace-api \
   -Prailtrace.supabaseAnonKey=<your-publishable-anon-key>
 ```
 
 ### Signing
 
-`app/build.gradle.kts` reads `keystore.properties` from the repo root if present; otherwise it signs with the local debug keystore. Never commit keystores or `keystore.properties` (excluded in `.gitignore`).
+[`app/build.gradle.kts`](app/build.gradle.kts) automatically reads `keystore.properties` from the repository root when present (ignored by `.gitignore`); otherwise it falls back to the local debug keystore.
 
 ```properties
 storeFile=/absolute/path/to/railtrace-release.jks
-storePassword=...
+storePassword=your-store-password
 keyAlias=railtrace
-keyPassword=...
+keyPassword=your-key-password
 ```
 
 ---
 
 ## Supabase Backend (Optional)
 
-RailTrace v2.0.0 ships pre-configured with its live Supabase Edge Function API (`backend/supabase/`). The legacy Cloudflare Worker backend remains preserved under `backend/worker/`.
+RailTrace works 100% standalone without any server. When you opt into crowdsourced cell-tower surveys or check for updated offline `rail.db` packs, the app talks to its lightweight **Supabase** Edge Function using lean `HttpURLConnection` (no heavy cloud SDKs bundled).
 
-- **SQL Migration & RLS**: [`backend/supabase/migrations/001_railtrace_schema.sql`](backend/supabase/migrations/001_railtrace_schema.sql)
-- **Edge Function**: [`backend/supabase/functions/railtrace-api/index.ts`](backend/supabase/functions/railtrace-api/index.ts)
-- **Deployment Guide**: [`backend/supabase/README.md`](backend/supabase/README.md)
+- **Postgres Schema & RLS Migration**: [`backend/supabase/migrations/001_railtrace_schema.sql`](backend/supabase/migrations/001_railtrace_schema.sql)
+- **Deno Edge Function**: [`backend/supabase/functions/railtrace-api/index.ts`](backend/supabase/functions/railtrace-api/index.ts)
+- **Deployment & Self-Hosting Guide**: [`backend/supabase/README.md`](backend/supabase/README.md)
+- **Legacy Backend**: Cloudflare Worker + D1 preserved under [`backend/worker/`](backend/worker/)
 
-| Method & path | Auth | Purpose |
+| Method & Endpoint | Auth | Description |
 | --- | --- | --- |
-| `GET /health` | public / anon | Liveness & API version |
-| `POST /v1/samples` | public / anon | Upload opt-in survey batch (≤ 1000 samples, ≤ 512 KB, deduplicated) |
-| `GET /v1/packs/latest` | public / anon | Latest published OTA `rail.db` pack metadata |
-| `GET /v1/stats` | public / anon | Aggregate counters (`samples`, `devices`, `towers`, `pack_version`) |
-| `GET /v1/admin/samples` | `Bearer ADMIN_TOKEN` | Paginated raw sample export (`tools/aggregate_surveys.py`) |
-| `POST /v1/packs` | `Bearer ADMIN_TOKEN` | Publish/update an OTA database pack (`tools/publish_pack.py`) |
+| `GET /health` | public / anon | Liveness check and API version |
+| `POST /v1/samples` | public / anon | Deduplicated opt-in survey batch upload (≤ 1,000 rows, ≤ 512 KB, India bounds validated) |
+| `GET /v1/packs/latest` | public / anon | Latest published OTA `rail.db` pack metadata & SHA-256 checksum |
+| `GET /v1/stats` | public / anon | Aggregate counts (`samples`, `devices`, distinct `towers`, `pack_version`) |
+| `GET /v1/admin/samples` | `Bearer ADMIN_TOKEN` | Paginated raw sample export ([`tools/aggregate_surveys.py`](tools/aggregate_surveys.py)) |
+| `POST /v1/packs` | `Bearer ADMIN_TOKEN` | Publish or update an OTA database pack ([`tools/publish_pack.py`](tools/publish_pack.py)) |
 | `DELETE /v1/packs/:version` | `Bearer ADMIN_TOKEN` | Unpublish a database pack |
 
 ---
 
 ## Project Layout
 
-```
+```text
 Train-gps/
-├── DESIGN.md                        MySkap Paper & Cobalt design system specification
-├── .github/workflows/android-ci.yml Automated test, lint, and APK CI workflow
+├── DESIGN.md                           MySkap Paper & Cobalt design system tokens & typography
+├── CHANGELOG.md                        Release history (v2.0.0 & v1.0.0)
+├── CONTRIBUTING.md                     Offline-first rules, dev setup & PR checklist
+├── SECURITY.md                         Privacy guarantees, RLS model & vulnerability reporting
+├── docs/media/                         Hero banner, 5 UI screenshots, animated GIF & HD MP4 demo
+├── .github/
+│   ├── workflows/android-ci.yml        Automated unit tests, Android Lint & APK CI workflow
+│   ├── ISSUE_TEMPLATE/                 Bug report & feature request templates
+│   └── PULL_REQUEST_TEMPLATE.md        PR verification checklist
 ├── app/
-│   ├── build.gradle.kts             v2.0.0, compileSdk 36, Compose BOM, lottie-compose 6.7.1
-│   ├── proguard-rules.pro           R8 keep rules for Lottie, org.json, and models
+│   ├── build.gradle.kts                v2.0.0 · compileSdk 36 · Compose BOM · lottie-compose 6.7.1
+│   ├── proguard-rules.pro              R8 keep rules for Lottie, org.json & data models
 │   └── src/
-│       ├── main/assets/db/rail.db   Bundled offline SQLite database (93.3 MB)
-│       ├── main/res/raw/            Custom MySkap-tinted vector Lottie JSON animations
+│       ├── main/assets/db/rail.db      Bundled offline SQLite DB (v2026.12.2 · 93.3 MB)
+│       ├── main/res/raw/               Custom MySkap-tinted vector Lottie animations
 │       ├── main/java/com/railtrace/app/
-│       │   ├── data/                RailDb, RailRepository, Settings, UserDb (v2)
-│       │   ├── engine/              RideEngine (pure Kotlin), EngineModels, WakeUpAlarmEvaluator
-│       │   ├── telephony/           CellReader, CellMonitor, GpsMonitor
-│       │   ├── sync/                BackendClient, SurveyUploader, PackUpdater
-│       │   ├── tracking/            TrackingController, TrainTrackingService, RideText
+│       │   ├── data/                   RailDb, RailRepository, Settings, UserDb (v2)
+│       │   ├── engine/                 RideEngine (pure Kotlin), EngineModels, WakeUpAlarmEvaluator
+│       │   ├── telephony/              CellReader, CellMonitor, GpsMonitor
+│       │   ├── sync/                   BackendClient, SurveyUploader, PackUpdater
+│       │   ├── tracking/               TrackingController, TrainTrackingService, RideText
 │       │   └── ui/
-│       │       ├── theme/           Color (Paper/Navy/AMOLED), Typography (tnum), RailTraceTheme
-│       │       ├── navigation/      AppScreen, AppRoot (animated transitions & deep-link)
-│       │       ├── components/      Interactive360Globe, AnimatedExpressTrain, OfflineRouteMapCanvas,
-│       │       │                    MySkapChrome, OnboardingSheet, RailComponents, RailMotion
-│       │       └── screens/         Home, Search, TrainDetail, LiveRide, RideHistory, Settings, Debug
+│       │       ├── theme/              Color (Paper/Navy/AMOLED), Typography (tnum), RailTraceTheme
+│       │       ├── navigation/         AppScreen, AppRoot (transitions & notification deep-link)
+│       │       ├── components/         Interactive360Globe, AnimatedExpressTrain, OfflineRouteMapCanvas,
+│       │       │                       MySkapChrome, OnboardingSheet, RailComponents, RailMotion
+│       │       └── screens/            Home, Search, TrainDetail, LiveRide, RideHistory, Settings, Debug
 │       └── test/java/com/railtrace/app/
-│           ├── engine/RideEngineTest.kt (15 JVM tests)
-│           └── RailTraceV2Test.kt       (4 JVM tests)
+│           ├── engine/RideEngineTest.kt (15 JVM unit tests)
+│           └── RailTraceV2Test.kt       (4 JVM unit tests)
 ├── backend/
-│   ├── supabase/                    Postgres migration + RLS + Storage + railtrace-api Edge Function
-│   └── worker/                      Legacy Cloudflare Worker + D1 (preserved)
+│   ├── supabase/                       Postgres migration + RLS + Storage + railtrace-api Edge Function
+│   └── worker/                         Legacy Cloudflare Worker + D1 (preserved)
 └── tools/
-    ├── aggregate_surveys.py         Supabase/Worker admin export -> survey CSV
-    └── publish_pack.py              Publish OTA rail.db packs
+    ├── aggregate_surveys.py            Admin sample export → survey CSV
+    └── publish_pack.py                 Publish SHA-256 verified OTA rail.db packs
 ```
 
 ---
 
-## License & Privacy
+## Contributing, Security & License
 
-- **Code**: Apache License 2.0 ([`LICENSE`](LICENSE)).
-- **Offline Data**: DataMeet Railways (CC BY-SA), OpenCelliD (CC BY-SA 4.0), Mozilla Location Service (CC0).
-- **Privacy**: Zero accounts, zero ads, zero analytics. Cell-tower survey sharing is **OFF by default**; nothing leaves the phone unless explicitly enabled in Settings.
+- **Contributing**: See [`CONTRIBUTING.md`](CONTRIBUTING.md) for offline-first invariants and PR guidelines.
+- **Security & Privacy**: See [`SECURITY.md`](SECURITY.md) for permission details, RLS guarantees, and disclosure instructions.
+- **License**: Apache License 2.0 ([`LICENSE`](LICENSE)).
+- **Open-Data Attributions**:
+  - Timetable & station data: [DataMeet Indian Railways](https://github.com/datameet/railways) (CC BY-SA)
+  - Cell-tower location datasets: [OpenCelliD](https://opencellid.org/) (CC BY-SA 4.0) & Mozilla Location Service (CC0)
