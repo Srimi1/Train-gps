@@ -39,3 +39,7 @@ Then configure the Android build (optional; defaults are pre-baked in `app/build
 ### Security deployment requirements
 
 Public survey submission is disabled by default in the updated source. Enable `ENABLE_PUBLIC_SURVEY=true` only after enforcing gateway quotas / abuse monitoring and a documented data retention policy. Production deployment of these changes is a separate operator action. App clients should keep survey opt-in off unless a user consents to sharing pseudonymous location data. Database packs require HTTPS, valid YYYY.M.sequence version, exact byte count, SHA-256, and a matching SQLite schema and version. The Android client accepts database updates from its built-in trusted origin only; arbitrary custom backends are supported for connection diagnostics, not survey upload or database installation.
+
+### Browser-origin policy
+
+Native Android and CLI callers do not require CORS. Browser cross-origin access defaults to deny. To enable approved browser clients, configure `ALLOWED_BROWSER_ORIGINS` as a comma-separated list of exact HTTPS origins (no wildcards or trailing slashes). Existing authentication and request limits still apply.

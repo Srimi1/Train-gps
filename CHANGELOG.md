@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Refreshed schedules for trains 15126 and 12791; added BNRS/DDU/PRYJ/PRRB aliases and excluded non-stopping geometry nodes from passenger search and boarding.
 - GPS readings use actual acquisition age, reject stale and out-of-order inputs, prefer a fresh GPS fix over cell estimates, and require physical proximity or a manual anchor to confirm arrival. Timetable-only estimates are explicitly labeled, not remote live tracking.
+- Denied browser cross-origin access by default on both backends; exact HTTPS origin allowlisting and bounded preflight are configurable.
 - Removed the hardcoded default publishable token; build-time configuration is required for authenticated cloud features.
 - Added location consent and transport validation, fail-closed pack integrity and version checks, backend request bounds and location minimization.
 - Prevented production APK publication with an ephemeral debug key; previous release signing continuity is not available.

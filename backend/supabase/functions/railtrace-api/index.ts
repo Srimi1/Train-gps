@@ -13,6 +13,7 @@
  *   DELETE /v1/packs/:version  Unpublish a database pack
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { withCors } from "./cors.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SERVICE = "railtrace-supabase";
@@ -22,15 +23,7 @@ const MAX_SAMPLES_PER_REQUEST = 1000;
 const MAX_PACK_BYTES = 400 * 1024 * 1024;
 const INDIA = { minLat: 6.0, maxLat: 38.5, minLng: 67.0, maxLng: 98.5 };
 
-const CORS_HEADERS: Record<string, string> = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET,POST,DELETE,OPTIONS,HEAD",
-  "access-control-allow-headers": "content-type,authorization,apikey,x-client-info",
-  "access-control-max-age": "86400",
-};
-
 const JSON_HEADERS: Record<string, string> = {
-  ...CORS_HEADERS,
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
 };
@@ -369,16 +362,12 @@ async function handleUnpublishPack(req: Request, version: string): Promise<Respo
   return json({ ok: true, version, changes: data?.length ?? 0 });
 }
 
-Deno.serve(async (req: Request) => {
+async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = normalizePath(url.pathname);
   const method = req.method.toUpperCase();
 
   try {
-    if (method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
     if (path === "/" || path === "/health") {
       if (method !== "GET" && method !== "HEAD") return json({ error: "method_not_allowed" }, 405, method);
       return json(
@@ -423,4 +412,6 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: "internal_error" }, 500);
   }
-});
+}
+
+Deno.serve((req: Request) => withCors(req, Deno.env.get("ALLOWED_BROWSER_ORIGINS"), route));

@@ -13,6 +13,8 @@
  * Vars:     ALLOWED_APP_VERSIONS (optional comma separated allow-list)
  */
 
+import { withCors } from "./cors.mjs";
+
 const SERVICE = "railtrace-backend";
 const VERSION = "1.0.0";
 
@@ -300,25 +302,12 @@ async function handleUnpublishPack(request, env, version) {
 
 // ---------------------------------------------------------------------------- router
 
-const worker = {
-  async fetch(request, env) {
+async function route(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = request.method.toUpperCase();
 
     try {
-      if (method === "OPTIONS") {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            "access-control-allow-origin": "*",
-            "access-control-allow-methods": "GET,POST,DELETE,OPTIONS",
-            "access-control-allow-headers": "content-type,authorization",
-            "access-control-max-age": "86400",
-          },
-        });
-      }
-
       if (path === "/" || path === "/health") {
         if (method !== "GET" && method !== "HEAD") return json({ error: "method_not_allowed" }, 405);
         return handleHealth();
@@ -359,7 +348,10 @@ const worker = {
     } catch {
       return json({ error: "internal_error" }, 500);
     }
+}
+
+export default {
+  fetch(request, env) {
+    return withCors(request, env.ALLOWED_BROWSER_ORIGINS, req => route(req, env));
   },
 };
-
-export default worker;

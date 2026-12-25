@@ -242,6 +242,8 @@ keyPassword=your-key-password
 
 ## Supabase Backend (Optional)
 
+Browser access is denied by default; set `ALLOWED_BROWSER_ORIGINS` on the relevant backend to exact HTTPS origins if needed. Native Android clients work without CORS. Admin endpoints still require authorization.
+
 RailTrace works 100% standalone without any server. When configured with a publishable anon key and you opt into crowdsourced cell-tower surveys or check for updated offline `rail.db` packs, the app talks to its lightweight **Supabase** Edge Function using lean `HttpURLConnection` (no heavy cloud SDKs bundled).
 
 - **Postgres Schema & RLS Migration**: [`backend/supabase/migrations/001_railtrace_schema.sql`](backend/supabase/migrations/001_railtrace_schema.sql)
