@@ -41,7 +41,7 @@ as a long-lived release.
 
 ### Install
 
-1. Download `app-release.apk` from [Releases](https://github.com/Srimi1/railtrace/releases/latest), or
+1. Download `app-release.apk` from [Releases](https://github.com/Srimi1/Train-gps/releases/latest), or
    copy the locally built `app/build/outputs/apk/release/app-release.apk` to the phone (or use
    `adb install -r ...`).
 2. Allow installing unknown apps for the file manager/browser if prompted.
@@ -259,8 +259,8 @@ Build details:
 
 ## Publishing to GitHub
 
-Published at **[Srimi1/railtrace](https://github.com/Srimi1/railtrace)** with release
-[v1.0.0](https://github.com/Srimi1/railtrace/releases/tag/v1.0.0). `.gitignore` excludes build
+Published at **[Srimi1/Train-gps](https://github.com/Srimi1/Train-gps)** with release
+[v1.0.0](https://github.com/Srimi1/Train-gps/releases/tag/v1.0.0). `.gitignore` excludes build
 outputs, `local.properties`, `data-build/` scratch and signing material.
 
 To cut a later app release:
@@ -278,7 +278,7 @@ gh release create v1.0.1 app/build/outputs/apk/release/app-release.apk \
 If you configure a release keystore first, rebuild `:app:assembleRelease` before uploading so the
 APK is signed with your key (never commit the keystore or `keystore.properties`). For a brand-new
 remote with the same layout, run `git init -b main && git add . && git commit -m "RailTrace 1.0.0"`
-then `gh repo create <your-user>/railtrace --public --source=. --remote=origin --push`.
+then `gh repo create <your-user>/Train-gps --public --source=. --remote=origin --push`.
 
 Later database packs can be attached to their own releases (for example `db-2026.12.3`) and
 registered with `publish_pack.py`:
@@ -288,6 +288,14 @@ gh release create db-2026.12.3 app/src/main/assets/db/rail.db \
   --title "RailTrace database 2026.12.3" --notes "Updated towers / surveys"
 # then use the printed asset URL with tools/publish_pack.py (see above)
 ```
+
+---
+
+## License
+
+- Source code: Apache License 2.0 — see [`LICENSE`](LICENSE).
+- Bundled data keeps its upstream licenses: DataMeet Railways CC BY-SA, OpenCelliD CC BY-SA 4.0,
+  and Mozilla Location Service CC0 (details under [Offline data pipeline](#offline-data-pipeline)).
 
 ---
 
