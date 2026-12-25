@@ -95,10 +95,10 @@ Crafted with the **MySkap Editorial Paper & Electric Cobalt** color gamut ([`DES
 
 Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.0.0`](https://github.com/Srimi1/Train-gps/releases/tag/v2.0.0)**:
 
-| Artifact | File Size | SHA-256 Checksum |
+| Artifact | File Size | Checksum Verification |
 | --- | --- | --- |
-| **[`app-release.apk`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk)** *(R8 minified)* | `34,686,344` bytes (**33.08 MiB**) | `6a31ba9758514059aeac39dab938cab52a209a397ed36ca584288d7f470cdba8` |
-| `app-debug.apk` *(local dev build)* | `57,219,392` bytes (**54.57 MiB**) | `ae36fe0cb9f923dbc86d19c715b4313dad17bc59891572a7ffecf02db6deaa97` |
+| **[`app-release.apk`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk)** *(R8 minified, Android 8.0+)* | **~33.1 MiB** | Verified via [`SHA256SUMS.txt`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/SHA256SUMS.txt) |
+| **[`SHA256SUMS.txt`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/SHA256SUMS.txt)** *(CI-generated manifest)* | Checksum file | Run `sha256sum -c SHA256SUMS.txt` |
 
 ### Quick Start
 1. **Install**: Download [`app-release.apk`](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk) on Android 8.0+ (or run `adb install -r app-release.apk`).
@@ -268,6 +268,7 @@ Train-gps/
 ├── docs/media/                         Hero banner, 5 UI screenshots, animated GIF & HD MP4 demo
 ├── .github/
 │   ├── workflows/android-ci.yml        Automated unit tests, Android Lint & APK CI workflow
+│   ├── workflows/release.yml           Automated GitHub Release builder & APK publisher (v* tags)
 │   ├── ISSUE_TEMPLATE/                 Bug report & feature request templates
 │   └── PULL_REQUEST_TEMPLATE.md        PR verification checklist
 ├── app/

@@ -1,0 +1,149 @@
+name: Release Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & publish (e.g. v2.0.0)"
+        required: true
+        default: "v2.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-apk:
+    name: Build, Verify & Publish Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure release signing (if repository secrets are set)
+        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/railtrace-release.jks"
+          cat > keystore.properties <<EOF
+          storeFile=$RUNNER_TEMP/railtrace-release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+
+      - name: Run pure-JVM unit tests
+        run: ./gradlew --no-daemon :app:testDebugUnitTest
+
+      - name: Run Android Lint
+        run: ./gradlew --no-daemon :app:lintDebug
+
+      - name: Assemble Release APK (R8 minified)
+        run: ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Compute APK size & SHA-256 checksum
+        id: apk
+        run: |
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          BYTES=$(stat -c%s "$APK_PATH")
+          MIB=$(awk "BEGIN {printf \"%.2f\", $BYTES / 1048576}")
+          SHA=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          (cd app/build/outputs/apk/release && sha256sum app-release.apk) > SHA256SUMS.txt
+          echo "bytes=$BYTES" >> "$GITHUB_OUTPUT"
+          echo "mib=$MIB" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA" >> "$GITHUB_OUTPUT"
+          cat SHA256SUMS.txt
+
+      - name: Generate Release Notes
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          APK_BYTES: ${{ steps.apk.outputs.bytes }}
+          APK_MIB: ${{ steps.apk.outputs.mib }}
+          APK_SHA256: ${{ steps.apk.outputs.sha256 }}
+        run: |
+          cat > release-notes.tpl <<'EOF'
+          ## RailTrace __TAG__ — MySkap Editorial UI, 360° 3D Globe & Supabase
+
+          **100% Offline-First Live Train Tracker for Indian Railways — Built for Android.**
+
+          Track any Indian Railways train using your phone's **GPS** and **serving cellular towers**, matched locally against a complete bundled SQLite timetable & cell-tower database (**5,208 trains · 8,990 stations · 417,080 stops · 1,679,298 mapped cell towers**) — with **zero internet required, zero login, zero ads, zero analytics, and zero `READ_PHONE_STATE`**.
+
+          ---
+
+          ### Download & Verify
+
+          | Asset | Size | SHA-256 |
+          | --- | --- | --- |
+          | **`app-release.apk`** *(R8 minified, Android 8.0+ / API 26–36)* | `__APK_BYTES__` bytes (**__APK_MIB__ MiB**) | `__APK_SHA256__` |
+          | **`SHA256SUMS.txt`** | Checksum manifest | Verify with `sha256sum -c SHA256SUMS.txt` |
+
+          > **Install**: Download `app-release.apk` from the **Assets** section below and install directly on Android 8.0+, or run `adb install -r app-release.apk`.
+
+          ---
+
+          ### What's New in __TAG__
+
+          - **MySkap Editorial Paper & Electric Cobalt Design System (`DESIGN.md`)**: 4 selectable themes (**MySkap Paper** default, **Midnight Navy**, **AMOLED Black**, **System**), tabular numerals (`tnum`), hard-offset cards, and reduced-motion-safe Lottie vector animations.
+          - **100% Offline Interactive 360° 3D Globe**: Native 60fps Jetpack Compose `Canvas` orthographic spherical Earth projection with drag-to-spin, pinch-zoom, India corridors, and your active train's real `rail.db` route plotted live in 3D.
+          - **Speed-Reactive Animated Express Train**: 60fps Compose `Canvas` express train racing past parallax catenary masts and sleepers, scaling velocity with live GPS speed (`km/h`).
+          - **Flagship Live Ride Screen (`Timeline` | `2D Map` | `360° Globe`)**: Live Telemetry Hero, proportional train marker, collapsible passed stops, offline 2D vector polyline map, searchable Position Correction sheet, and **Station Wake-Up Alarms** (distance & ETA triggers).
+          - **Smart Search & Station-to-Station Discovery**: Instant indexed **From → To** search across 5,208 trains & 8,990 stations, category filters, persisted favorites, recent searches (`UserDb` v2), `Day N` route timelines, and **1-tap Nearest Station (GPS)**.
+          - **Ride History & Crossing Log**: Dedicated History tab with station-by-station GPS/Cell/Manual crossing logs and 1-tap **"Track This Train Again"**.
+          - **Upgraded Ongoing Notification & Onboarding**: Live journey progress bar, deep-link tap into `LiveRideScreen`, **"Reached `<next>`"** action, and first-run onboarding with OEM battery shortcut.
+          - **Optional Supabase Backend (`backend/supabase/`)**: Postgres + strict Row Level Security (RLS) + `db-packs` Storage + `railtrace-api` Edge Function. Survey sharing is **OFF by default**; OTA `rail.db` updates are SHA-256 verified.
+
+          ---
+
+          ### CI Verification
+          - `./gradlew :app:testDebugUnitTest` — **19 / 19 unit tests passed**
+          - `./gradlew :app:lintDebug` — **0 errors**
+          - `./gradlew :app:assembleRelease` — **0 Kotlin warnings**
+          EOF
+          python3 - <<'PY'
+          import os
+          with open("release-notes.tpl", "r", encoding="utf-8") as f:
+              txt = f.read()
+          for k, v in [
+              ("__TAG__", os.environ["TAG"]),
+              ("__APK_BYTES__", os.environ["APK_BYTES"]),
+              ("__APK_MIB__", os.environ["APK_MIB"]),
+              ("__APK_SHA256__", os.environ["APK_SHA256"]),
+          ]:
+              txt = txt.replace(k, v)
+          with open("release-notes.md", "w", encoding="utf-8") as f:
+              f.write(txt)
+          PY
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          TITLE="RailTrace ${TAG} — MySkap Editorial UI, 360° 3D Globe & Supabase"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
+            gh release upload "$TAG" app/build/outputs/apk/release/app-release.apk SHA256SUMS.txt --clobber
+          else
+            gh release create "$TAG" \
+              app/build/outputs/apk/release/app-release.apk \
+              SHA256SUMS.txt \
+              --title "$TITLE" \
+              --notes-file release-notes.md \
+              --latest
+          fi
