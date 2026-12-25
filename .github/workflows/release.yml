@@ -33,20 +33,24 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Configure release signing (if repository secrets are set)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/railtrace-release.jks"
-          cat > keystore.properties <<EOF
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/railtrace-release.jks"
+            cat > keystore.properties <<EOF
           storeFile=$RUNNER_TEMP/railtrace-release.jks
           storePassword=$KEYSTORE_PASSWORD
           keyAlias=$KEY_ALIAS
           keyPassword=$KEY_PASSWORD
           EOF
+            echo "Configured release signing keystore."
+          else
+            echo "No KEYSTORE_BASE64 secret configured; using project default signing."
+          fi
 
       - name: Run pure-JVM unit tests
         run: ./gradlew --no-daemon :app:testDebugUnitTest
@@ -72,7 +76,7 @@ jobs:
 
       - name: Generate Release Notes
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
           APK_BYTES: ${{ steps.apk.outputs.bytes }}
           APK_MIB: ${{ steps.apk.outputs.mib }}
           APK_SHA256: ${{ steps.apk.outputs.sha256 }}
@@ -133,7 +137,7 @@ jobs:
       - name: Publish GitHub Release with APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           TITLE="RailTrace ${TAG} — MySkap Editorial UI, 360° 3D Globe & Supabase"
           if gh release view "$TAG" >/dev/null 2>&1; then
