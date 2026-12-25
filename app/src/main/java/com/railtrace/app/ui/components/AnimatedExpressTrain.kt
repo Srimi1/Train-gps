@@ -53,6 +53,7 @@ fun AnimatedExpressTrainBanner(
     // Normalize velocity factor: 1.0x when cruising/demo, scales up to 2.2x at 130 km/h
     val speedFactor = when {
         stopped -> 0f
+        speedKmh != null && speedKmh < 2f -> 0f
         speedKmh != null -> (speedKmh / 65f).coerceIn(0.18f, 2.2f)
         else -> 1.0f
     }

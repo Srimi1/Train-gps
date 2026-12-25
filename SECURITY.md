@@ -9,25 +9,19 @@
 
 ---
 
-## Privacy-by-Design Guarantees
+## Privacy and security controls
 
-RailTrace is architected so your live location never has to leave your phone:
+- Core train tracking runs on device. It estimates the phone's position using GPS, cell towers and timetable data, not a remotely verified live train location.
+- Only an explicitly active foreground location service tracks rides while the app is backgrounded; no background-location permission or phone-state permission is requested.
+- Survey upload is disabled by default and requires a new location-sharing opt-in after upgrade. Consent is bound to the trusted default backend. Changing or resetting the endpoint disables sharing; queued records stay local while consent is off. A request already transmitted cannot be recalled.
+- Opt-in survey uploads contain an installation identifier, tower tuple, location rounded to about 100 metres, accuracy floored at 150 metres and a timestamp. These are pseudonymous location data, not truly anonymous. Do not enable sharing if you want no survey data to leave the device.
+- No Supabase key is embedded by default. Optional authenticated cloud features require an operator-supplied publishable anon key at build time; never supply service-role credentials.
+- Release requests require HTTPS, reject redirects and never send the default Supabase publishable key to a custom endpoint or downloaded file. Debug builds support explicitly selected local HTTP loopback/emulator development only. The publishable key is not privileged.
+- OTA database downloads are accepted only from the configured trusted default HTTPS origin. Installation requires a version newer than the current database, exact byte length, SHA-256 checksum, SQLite integrity/schema checks and matching embedded metadata. Previously installed unverified packs are not reused. SHA-256 establishes integrity against trusted metadata, not independent publisher authenticity: adversarial compromise of the trusted origin remains a risk. A separately signed pack manifest and key-rotation policy are a future improvement. Do not approve an untrusted database update.
+- Public survey ingestion in both backend implementations stays disabled until the operator explicitly enables it after configuring abuse controls. The public install UUID is not a credential. Add deployment-level rate limits/quotas, retention and consent management before enabling ingestion at scale. RLS restricts direct raw sample/device reads. Admin routes require a dedicated ADMIN_TOKEN; do not reuse service-role credentials as application admin tokens.
+- Public release APKs require the project release keystore; debug-signed APKs are not production releases. Configure RELEASE_SIGNER_SHA256 to check the expected signer fingerprint and use the same established signing key for in-place upgrades. An APK signed with a different key requires a clean install; back up needed local data before uninstalling.
 
-- **100% Local Tracking**: GPS fixes, cell-tower lookups, delay calculations, ride history, favorites, and wake-up alarms run entirely on-device against local SQLite databases (`rail.db` and `user.db`).
-- **Minimal Permissions**:
-  - `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`: required by Android to read GPS coordinates and serving cell-tower IDs (`CellInfo`).
-  - `POST_NOTIFICATIONS` (Android 13+): ongoing live ride notification and station wake-up alarms.
-  - `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_LOCATION`: keeps tracking reliable while the screen is off.
-  - **No `READ_PHONE_STATE`**: RailTrace never reads IMEI, IMSI, SIM serial, phone number, or call state.
-- **Opt-In Crowdsourced Surveys (OFF by Default)**:
-  - Nothing is uploaded unless you explicitly enable **"Share cell-tower samples"** in Settings.
-  - Uploaded survey rows contain only a random install UUID, cell-tower radio tuple `(radio, mcc, mnc, area, cell)`, coarse GPS fix within India bounds, accuracy, and timestamp — never your name, train PNR, account, or personal identifiers.
-- **Database Integrity**:
-  - Over-the-air `rail.db` database updates are verified against an expected **SHA-256 checksum** before atomic file replacement, with automatic fallback to the bundled asset if verification fails.
-- **Backend Least Privilege (Supabase RLS)**:
-  - All Postgres tables (`samples`, `devices`, `packs`) enforce Row Level Security (RLS).
-  - Public/anon clients cannot `SELECT` raw `samples` or `devices` rows directly.
-  - Admin endpoints (`GET /v1/admin/samples`, `POST /v1/packs`, `DELETE /v1/packs/:version`) require server-side `ADMIN_TOKEN` verification and are never embedded in the APK.
+No production backend deployment is implied by repository changes.
 
 ---
 

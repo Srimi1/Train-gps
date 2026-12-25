@@ -26,7 +26,7 @@ class RideEngineTest {
     private val route = TrainRoute("99999", "Test Express", "Express", stops, 110.0, 600, 150)
 
     private fun clock(dayOffset: Int, h: Int, m: Int): Long {
-        val cal = Calendar.getInstance()
+        val cal = Calendar.getInstance(java.util.TimeZone.getTimeZone("Asia/Kolkata"))
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
         cal.set(Calendar.SECOND, 0)
@@ -539,6 +539,66 @@ class RideEngineTest {
         assertTrue(WakeUpAlarmEvaluator.shouldTrigger(timeAlarm, route, snapNear, etaSoon))
         val etaFar = snapNear.now + 45 * 60_000L
         assertFalse(WakeUpAlarmEvaluator.shouldTrigger(timeAlarm, route, snapNear, etaFar))
+    }
+
+    @Test
+    fun timetableCannotConfirmArrivalAndMeasuredDistanceIsNotEstimate() {
+        val start = clock(0, 10, 0)
+        val empty = RideEngine(route, EngineOptions(), start, 0)
+        val s = empty.snapshot(clock(0, 14, 0))
+        assertEquals(TrackStatus.SEARCHING, s.status)
+        assertFalse(s.arrived)
+        assertTrue(s.estimated)
+        assertEquals(null, s.measuredKm)
+        assertEquals(4, s.nextStopIdx)
+        val eng = RideEngine(route, EngineOptions(), start, 0)
+        val (la, lo) = pointAt(10.0)
+        eng.onGps(clock(0, 10, 15), la, lo, 8f)
+        val estimated = eng.snapshot(clock(0, 14, 0))
+        assertFalse(estimated.arrived)
+        assertNear(10.0, estimated.measuredKm!!, 0.1)
+        assertEquals(TrackStatus.STALE, estimated.status)
+    }
+
+    @Test
+    fun rejectedOrOutOfOrderGpsDoesNotRefreshLastFix() {
+        val start = clock(0, 10, 0)
+        val eng = RideEngine(route, EngineOptions(), start, 0)
+        val (la, lo) = pointAt(5.0)
+        val t = clock(0, 10, 5)
+        eng.onGps(t, la, lo, 10f)
+        eng.onGps(t - 1000L, la, lo, 5f)
+        eng.onGps(t + 120_000L, Double.NaN, lo, 5f)
+        eng.onGps(t + 150_000L, la + 2, lo, 5f)
+        val s = eng.snapshot(t + 150_000L)
+        assertEquals(t, s.lastGpsAt)
+        assertEquals(t, s.lastFixAt)
+        assertEquals(TrackStatus.STALE, s.status)
+    }
+
+    @Test
+    fun recentGpsTakesPriorityOverCellAndCellCannotConfirmTerminal() {
+        val start = clock(0, 10, 0)
+        val eng = RideEngine(route, EngineOptions(), start, 0)
+        val t = clock(0, 10, 30)
+        val (la, lo) = pointAt(19.5)
+        eng.onGps(t, la, lo, 10f)
+        eng.onCells(t + 5000L, listOf(kBeta), kBeta, lookupFor(kBeta to listOf(TowerCandidate("BBB", 50.0))))
+        assertEquals(FixSource.GPS, eng.snapshot(t + 5000L).source)
+        eng.onCells(clock(0, 12, 35), listOf(kGamma), kGamma, lookupFor(kGamma to listOf(TowerCandidate("EEE", 50.0))))
+        assertFalse(eng.snapshot(clock(0, 12, 35)).arrived)
+    }
+
+    @Test
+    fun nearTerminalRouteProjectionIsNotPhysicalArrival() {
+        val start = clock(0, 10, 0)
+        val eng = RideEngine(route, EngineOptions(), start, 0)
+        val (la, lo) = pointAt(110.0)
+        val t = clock(0, 12, 30)
+        eng.onGps(t, la + 0.01, lo, 10f)
+        assertFalse(eng.snapshot(t).arrived)
+        eng.onGps(t + 1000L, la, lo, 10f)
+        assertTrue(eng.snapshot(t + 1000L).arrived)
     }
 }
 

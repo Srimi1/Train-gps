@@ -83,7 +83,7 @@ class RailRepository(context: Context) {
     }
 
     fun searchTrains(query: String, limit: Int = 80): List<TrainSummary> {
-        val q = query.trim().uppercase()
+        val q = canonicalStationCode(query.trim().uppercase())
         if (q.isEmpty()) return emptyList()
         val esc = escapeLike(q)
         val sql = "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
@@ -136,7 +136,7 @@ class RailRepository(context: Context) {
 
     /** Autocomplete station lookup by station code or station name. */
     fun searchStations(query: String, limit: Int = 25): List<StationSummary> {
-        val q = query.trim().uppercase()
+        val q = canonicalStationCode(query.trim().uppercase())
         if (q.isEmpty()) return popularStations()
         val esc = escapeLike(q)
         val sql = "SELECT station_code, name, state, zone, lat, lng FROM stations " +
@@ -192,21 +192,26 @@ class RailRepository(context: Context) {
      * Computes segment-accurate departure/arrival clocks, segment distance, duration, and stop count.
      */
     fun trainsBetweenStations(fromCode: String, toCode: String, limit: Int = 120): List<TrainSummary> {
-        val from = fromCode.trim().uppercase()
-        val to = toCode.trim().uppercase()
+        val from = canonicalStationCode(fromCode.trim().uppercase())
+        val to = canonicalStationCode(toCode.trim().uppercase())
         if (from.isEmpty() || to.isEmpty() || from == to) return emptyList()
 
         val sql = "SELECT t.train_no, t.name, t.type, " +
             "a.station_code, COALESCE(sa.name, a.station_code), " +
             "b.station_code, COALESCE(sb.name, b.station_code), " +
             "t.dep_clock, a.dep_min, a.arr_min, b.arr_min, b.dep_min, " +
-            "a.distance_km, b.distance_km, a.stop_seq, b.stop_seq " +
+            "a.distance_km, b.distance_km, a.stop_seq, b.stop_seq, " +
+            "(SELECT COUNT(*) FROM train_stops t2 WHERE t2.train_no=t.train_no " +
+            "AND t2.stop_seq BETWEEN a.stop_seq AND b.stop_seq " +
+            "AND (t2.arr_min IS NOT NULL OR t2.dep_min IS NOT NULL)) " +
             "FROM train_stops a " +
             "JOIN train_stops b ON a.train_no = b.train_no AND a.stop_seq < b.stop_seq " +
             "JOIN trains t ON t.train_no = a.train_no " +
             "LEFT JOIN stations sa ON sa.station_code = a.station_code " +
             "LEFT JOIN stations sb ON sb.station_code = b.station_code " +
             "WHERE a.station_code = ? AND b.station_code = ? " +
+            "AND (a.arr_min IS NOT NULL OR a.dep_min IS NOT NULL) " +
+            "AND (b.arr_min IS NOT NULL OR b.dep_min IS NOT NULL) " +
             "ORDER BY (t.dep_clock + COALESCE(a.dep_min, a.arr_min, 0)) % 1440 ASC, t.train_no ASC " +
             "LIMIT ?"
 
@@ -220,7 +225,7 @@ class RailRepository(context: Context) {
                 val segArrClock = Math.floorMod(originDep + segArrRel, 1440)
                 val segDuration = (segArrRel - segDepRel).coerceAtLeast(0)
                 val segDist = (c.getDouble(13) - c.getDouble(12)).coerceAtLeast(0.0)
-                val segStops = (c.getInt(15) - c.getInt(14) + 1).coerceAtLeast(2)
+                val segStops = c.getInt(16).coerceAtLeast(2)
 
                 out.add(
                     TrainSummary(
@@ -242,6 +247,15 @@ class RailRepository(context: Context) {
             }
         }
         return out
+    }
+
+    // Historic ticket/station codes still resolve to current canonical stations.
+    private fun canonicalStationCode(code: String): String = when (code) {
+        "MUV", "BSBS" -> "BNRS"
+        "MGS" -> "DDU"
+        "ALD" -> "PRYJ"
+        "ALY" -> "PRRB"
+        else -> code
     }
 
     private fun escapeLike(q: String): String =
@@ -341,6 +355,7 @@ class RailRepository(context: Context) {
             var bestKm = Double.MAX_VALUE
             for (i in route.stops.indices) {
                 val st = route.stops[i]
+                if (!st.hasTime) continue
                 val sLat = st.lat ?: continue
                 val sLng = st.lng ?: continue
                 val d = haversineKm(lat, lng, sLat, sLng)

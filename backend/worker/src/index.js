@@ -48,13 +48,67 @@ function jsonBody(data, status, extraHeaders, req) {
   return new Response(body, { status, headers });
 }
 
-function requireAdmin(request, env) {
+async function requireAdmin(request, env) {
   const token = env.ADMIN_TOKEN;
   if (!token) return json({ error: "admin_disabled", message: "ADMIN_TOKEN secret is not set on this worker" }, 503);
   const auth = request.headers.get("authorization") || "";
   const m = /^Bearer\s+(.+)$/i.exec(auth);
-  if (!m || m[1].trim() !== token) return json({ error: "unauthorized" }, 401);
+  if (!m || !await constantTimeEquals(m[1].trim(), token)) return json({ error: "unauthorized" }, 401);
   return null;
+}
+
+async function constantTimeEquals(a, b) {
+  const enc = new TextEncoder();
+  // Compare fixed-length digests instead of variable-length secret strings.
+  const [aa, bb] = await Promise.all([a, b].map(async (v) =>
+    new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(v)))));
+  let diff = 0;
+  for (let i = 0; i < aa.length; i++) diff |= aa[i] ^ bb[i];
+  return diff === 0;
+}
+
+async function readBoundedJson(req, limit = MAX_BODY_BYTES) {
+  const declared = req.headers.get("content-length");
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
+    return { error: json({ error: "payload_too_large" }, 413) };
+  }
+  if (!req.body) return { error: json({ error: "invalid_body" }, 400) };
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        return { error: json({ error: "payload_too_large" }, 413) };
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    const body = JSON.parse(text + decoder.decode());
+    if (!body || typeof body !== "object" || Array.isArray(body)) return { error: json({ error: "invalid_body" }, 400) };
+    return { body };
+  } catch {
+    return { error: json({ error: "invalid_json" }, 400) };
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function validPackVersion(version) {
+  if (!/^[0-9]{4}\.(?:[1-9]|1[0-2])\.[1-9][0-9]{0,7}$/.test(version)) return false;
+  const [year, month, seq] = version.split(".").map(Number);
+  return year >= 2020 && year <= 9999 && month >= 1 && month <= 12 && seq > 0;
+}
+
+function validPackUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !!url.hostname && !url.username && !url.password && !url.hash;
+  } catch { return false; }
 }
 
 function appVersionAllowed(env, version) {
@@ -77,17 +131,12 @@ async function handleHealth() {
  * Response: { accepted, duplicates?, rejected, errors? }
  */
 async function handleSamples(request, env) {
-  const len = Number(request.headers.get("content-length") || "0");
-  if (len > MAX_BODY_BYTES) return json({ error: "payload_too_large" }, 413);
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "invalid_json" }, 400);
+  if (env.ENABLE_PUBLIC_SURVEY !== "true") {
+    return json({ error: "survey_disabled" }, 503);
   }
-  if (!body || typeof body !== "object") return json({ error: "invalid_body" }, 400);
-
+  const decoded = await readBoundedJson(request);
+  if (decoded.error) return decoded.error;
+  const body = decoded.body;
   const deviceId = typeof body.device_id === "string" ? body.device_id.trim() : "";
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) return json({ error: "invalid_device_id" }, 400);
 
@@ -124,13 +173,13 @@ async function handleSamples(request, env) {
       isNum(lat, INDIA.minLat, INDIA.maxLat) &&
       isNum(lng, INDIA.minLng, INDIA.maxLng) &&
       isNum(acc, 0, 1000) &&
-      isNum(ts, minTs, maxTs);
+      isInt(ts, minTs, maxTs);
     if (!ok) {
       rejected++;
       if (errors.length < 5) errors.push({ i, e: "range" });
       continue;
     }
-    good.push([deviceId, radio, mnc, area, cell, lat, lng, acc, Math.round(ts), now, appVersion]);
+    good.push([deviceId, radio, mnc, area, cell, Math.round(lat * 1000) / 1000, Math.round(lng * 1000) / 1000, Math.max(150, acc), ts, now, appVersion]);
   }
 
   let accepted = 0;
@@ -196,7 +245,7 @@ async function handleStats(env) {
 
 /** Admin: export raw samples after an id cursor, as JSON. */
 async function handleAdminSamples(request, env, url) {
-  const denied = requireAdmin(request, env);
+  const denied = await requireAdmin(request, env);
   if (denied) return denied;
   const after = Math.max(0, parseInt(url.searchParams.get("after") ?? "0", 10) || 0);
   const limit = Math.min(5000, Math.max(1, parseInt(url.searchParams.get("limit") ?? "1000", 10) || 1000));
@@ -216,21 +265,18 @@ async function handleAdminSamples(request, env, url) {
 
 /** Admin: register or update a database pack. */
 async function handlePublishPack(request, env) {
-  const denied = requireAdmin(request, env);
+  const denied = await requireAdmin(request, env);
   if (denied) return denied;
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return json({ error: "invalid_json" }, 400);
-  }
+  const decoded = await readBoundedJson(request, 16 * 1024);
+  if (decoded.error) return decoded.error;
+  const body = decoded.body;
   const version = String(body?.version || "").trim();
   const url = String(body?.url || "").trim();
   const sha256 = String(body?.sha256 || "").trim().toLowerCase();
   const size = Number(body?.size || 0);
   const notes = String(body?.notes || "").slice(0, 500);
-  if (!/^[A-Za-z0-9._-]{1,32}$/.test(version)) return json({ error: "invalid_version" }, 400);
-  if (!/^https?:\/\//i.test(url)) return json({ error: "invalid_url" }, 400);
+  if (!validPackVersion(version)) return json({ error: "invalid_version" }, 400);
+  if (!validPackUrl(url)) return json({ error: "invalid_url" }, 400);
   if (!/^[0-9a-f]{64}$/.test(sha256)) return json({ error: "invalid_sha256" }, 400);
   if (!isInt(size, 1, 400 * 1024 * 1024)) return json({ error: "invalid_size" }, 400);
   await env.DB.prepare(
@@ -246,7 +292,7 @@ async function handlePublishPack(request, env) {
 }
 
 async function handleUnpublishPack(request, env, version) {
-  const denied = requireAdmin(request, env);
+  const denied = await requireAdmin(request, env);
   if (denied) return denied;
   const res = await env.DB.prepare("UPDATE packs SET published = 0 WHERE version = ?").bind(version).run();
   return json({ ok: true, version, changes: res.meta?.changes ?? 0 });
@@ -310,9 +356,8 @@ const worker = {
       }
 
       return json({ error: "not_found", path }, 404);
-    } catch (err) {
-      // Keep error bodies useful for debugging but never leak stack traces.
-      return json({ error: "internal_error", message: String(err && err.message ? err.message : err).slice(0, 200) }, 500);
+    } catch {
+      return json({ error: "internal_error" }, 500);
     }
   },
 };

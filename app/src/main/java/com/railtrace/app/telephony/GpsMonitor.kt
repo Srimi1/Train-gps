@@ -8,6 +8,7 @@ import android.location.LocationManager
 import android.os.Bundle
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 
 /**
  * Raw GPS/network location updates via LocationManager (no Play Services needed).
@@ -39,7 +40,7 @@ class GpsMonitor(
             override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
         }
         listener = l
-        for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
+        for (provider in listOf(LocationManager.GPS_PROVIDER)) {
             try {
                 if (lm.isProviderEnabled(provider) || provider == LocationManager.GPS_PROVIDER) {
                     lm.requestLocationUpdates(provider, 1000L, 0f, l, looper)
@@ -48,9 +49,13 @@ class GpsMonitor(
             }
         }
         try {
-            val last = lm.getLastKnownLocation(LocationManager.GPS_PROVIDER)
-                ?: lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
-            if (last != null && System.currentTimeMillis() - last.time < 120_000L) onLocation(last)
+            val now = SystemClock.elapsedRealtimeNanos()
+            val last = listOf(LocationManager.GPS_PROVIDER)
+                .mapNotNull { provider -> try { lm.getLastKnownLocation(provider) } catch (_: SecurityException) { null } }
+                .filter { it.hasAccuracy() && it.accuracy.isFinite() && it.accuracy in 1f..300f &&
+                    it.elapsedRealtimeNanos > 0L && (now - it.elapsedRealtimeNanos) in 0L..45_000_000_000L }
+                .minWithOrNull(compareBy<Location> { it.accuracy }.thenByDescending { it.elapsedRealtimeNanos })
+            if (last != null) onLocation(last)
         } catch (_: Throwable) {
         }
     }

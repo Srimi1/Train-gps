@@ -2,6 +2,7 @@ package com.railtrace.app.telephony
 
 import android.annotation.SuppressLint
 import android.os.Build
+import android.os.SystemClock
 import android.telephony.CellIdentityNr
 import android.telephony.CellInfo
 import android.telephony.CellInfoGsm
@@ -31,13 +32,20 @@ object CellReader {
         if (infos.isEmpty()) return null
         val keys = ArrayList<CellKey>(infos.size)
         var registered: CellKey? = null
+        val elapsed = SystemClock.elapsedRealtimeNanos()
+        var newestAge = Long.MAX_VALUE
         for (ci in infos) {
+            @Suppress("DEPRECATION")
+            val acquired = if (Build.VERSION.SDK_INT >= 30) ci.timestampMillis * 1_000_000L else ci.timeStamp
+            val ageMs = (elapsed - acquired) / 1_000_000L
+            if (acquired <= 0L || ageMs !in 0L..45_000L) continue
+            newestAge = minOf(newestAge, ageMs)
             val key = extract(ci) ?: continue
             if (!keys.contains(key)) keys.add(key)
             if (ci.isRegistered && registered == null) registered = key
         }
         if (keys.isEmpty()) return null
-        return CellObservation(now, keys, registered)
+        return CellObservation(now - newestAge, keys, registered)
     }
 
     private fun combine(strMcc: String?, strMnc: String?, legacyMcc: Int, legacyMnc: Int): Pair<Int, Int>? {
@@ -103,7 +111,7 @@ object CellReader {
                         val mm = combine(id.mccString, id.mncString, -1, -1)
                         val tac = id.tac
                         val nci = id.nci
-                        if (mm != null && tac in 0..0xFFFFFF && nci in 0..0xFFFFFFFFL) {
+                        if (mm != null && tac in 0..0xFFFFFF && nci in 0..0xFFFFFFFFFL) {
                             CellKey(Radio.NR, mm.first, mm.second, tac, nci)
                         } else null
                     }

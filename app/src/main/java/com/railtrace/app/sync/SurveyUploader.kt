@@ -11,21 +11,38 @@ import java.util.Locale
 object SurveyUploader {
     data class Outcome(val uploaded: Int, val message: String)
 
+    @Synchronized
     fun uploadPending(context: Context): Outcome {
         val app = context.applicationContext
         val settings = Settings(app)
-        if (settings.backendUrl.isBlank()) return Outcome(0, "No backend URL set")
+        if (!settings.surveyEnabled) return Outcome(0, "Survey sharing is off")
+        val endpoint = settings.backendUrl
+        if (endpoint.isBlank()) return Outcome(0, "No backend URL set")
         val db = UserDb(app)
-        val client = BackendClient(settings.backendUrl, settings.supabaseAnonKey)
+        val client = BackendClient(endpoint, settings.supabaseAnonKey)
         var totalAccepted = 0
         var totalSent = 0
         var lastError: String? = null
         for (round in 0 until 4) {
+            if (!settings.surveyEnabled || settings.backendUrl != endpoint) {
+                lastError = "Survey consent changed; kept queued samples"
+                break
+            }
             val batch = db.pendingSurvey(300)
             if (batch.isEmpty()) break
+            if (!settings.surveyEnabled || settings.backendUrl != endpoint) {
+                lastError = "Survey consent changed; kept queued samples"
+                break
+            }
             val res = client.uploadSamples(settings.deviceId, batch)
             if (res.error != null) {
                 lastError = res.error
+                break
+            }
+            // The API returns counts, not individual accepted IDs. Retain partial batches;
+            // deduplication makes retries safe. Never silently drop rejected records.
+            if (res.rejected > 0) {
+                lastError = "Server rejected ${res.rejected} samples; kept batch on device"
                 break
             }
             db.deleteSurveySamples(batch.map { it.id })

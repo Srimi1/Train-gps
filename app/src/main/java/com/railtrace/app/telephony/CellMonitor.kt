@@ -3,6 +3,9 @@
 package com.railtrace.app.telephony
 
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -23,7 +26,8 @@ class CellMonitor(
     context: Context,
     private val onCells: (List<CellInfo>) -> Unit,
 ) {
-    private val tm = context.applicationContext.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+    private val appContext = context.applicationContext
+    private val tm = appContext.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
     private val handler = Handler(Looper.getMainLooper())
     private val executor: Executor = Executors.newSingleThreadExecutor()
     private var registered: Any? = null
@@ -34,7 +38,19 @@ class CellMonitor(
     private val pollTask = object : Runnable {
         override fun run() {
             if (!started) return
-            emit(CellReader.read(tm))
+            // API 29+ allCellInfo may only return a cached scan; request updates explicitly.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                ContextCompat.checkSelfPermission(appContext, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                try {
+                    tm.requestCellInfoUpdate(executor, object : TelephonyManager.CellInfoCallback() {
+                        override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                            handler.post { emit(cellInfo) }
+                        }
+                    })
+                } catch (_: Exception) {
+                    executor.execute { val info = CellReader.read(tm); handler.post { emit(info) } }
+                }
+            } else executor.execute { val info = CellReader.read(tm); handler.post { emit(info) } }
             handler.postDelayed(this, POLL_MS)
         }
     }

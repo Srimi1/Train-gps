@@ -1,6 +1,7 @@
 package com.railtrace.app.engine
 
 import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
@@ -64,6 +65,7 @@ class RideEngine(
     private var lastCellTs: Long? = null
     private var lastCellLabel: String? = null
     private var lastMatchScore: Double = 0.0
+    private var arrivalConfirmed = false
     private val delaySamples = ArrayDeque<Double>()
 
     init {
@@ -122,7 +124,7 @@ class RideEngine(
     }
 
     private fun localMidnight(ts: Long): Long {
-        val cal = Calendar.getInstance()
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("Asia/Kolkata"))
         cal.timeInMillis = ts
         cal.set(Calendar.HOUR_OF_DAY, 0)
         cal.set(Calendar.MINUTE, 0)
@@ -190,7 +192,7 @@ class RideEngine(
 
     private data class Snap(val routeKm: Double, val perpM: Double)
 
-    private fun snapToRoute(lat: Double, lng: Double): Snap? {
+    private fun snapToRoute(lat: Double, lng: Double, minKm: Double, maxKm: Double): Snap? {
         if (polyX.size < 2) return null
         val cosLat = cos(Math.toRadians(refLat))
         val x = (lng - lon0) * 111.32 * cosLat
@@ -206,6 +208,8 @@ class RideEngine(
             if (len2 <= 1e-12) continue
             var t = ((x - ax) * dx + (y - ay) * dy) / len2
             if (t < 0.0) t = 0.0 else if (t > 1.0) t = 1.0
+            val candidateKm = polyRouteKm[i] + t * (polyRouteKm[i + 1] - polyRouteKm[i])
+            if (candidateKm < minKm || candidateKm > maxKm) continue
             val px = ax + t * dx; val py = ay + t * dy
             val d2 = (x - px) * (x - px) + (y - py) * (y - py)
             if (d2 < bestD2) {
@@ -218,21 +222,25 @@ class RideEngine(
     }
 
     fun onGps(ts: Long, lat: Double, lng: Double, accuracyM: Float, reportedSpeedMs: Float? = null) {
-        if (accuracyM > opts.gpsMaxAccuracyM) return
+        // Never let malformed or out-of-order readings move the train or refresh confidence.
+        if (!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0 ||
+            !accuracyM.isFinite() || accuracyM <= 0f || accuracyM > opts.gpsMaxAccuracyM ||
+            ts < startedAt - 45_000L || (lastFixTs != null && ts <= lastFixTs!!)) return
+        if (arrivalConfirmed) return
+        val firstFix = lastFixTs == null
+        val elapsedMin = (ts - lastProgressTs).coerceAtLeast(0L).toDouble() / MIN_MS
+        val staleAnchor = ts - lastProgressTs > REACQUIRE_MS
+        // Resolve intersections and parallel/reversing route sections by feasible progress.
+        val maxKm = if (firstFix || staleAnchor) totalKm
+            else min(totalKm, floorKm + opts.maxSpeedKmh / 60.0 * elapsedMin + 5.0)
+        val snap = snapToRoute(lat, lng, max(0.0, floorKm - 4.0), maxKm) ?: return
+        // Long straight chords between sparse stops can miss a real curve. Permit the
+        // configured route corridor but avoid accepting a distant endpoint of another segment.
+        if (snap.perpM > min(opts.gpsMaxOffRouteM, max(5_000.0, accuracyM * 5.0))) return
+        val km = snap.routeKm.coerceIn(0.0, totalKm)
+        if (!firstFix && !staleAnchor && km - floorKm > opts.maxSpeedKmh / 60.0 * elapsedMin + 5.0) return
         lastGpsTs = ts
         lastGpsAcc = accuracyM
-        val snap = snapToRoute(lat, lng) ?: return
-        if (snap.perpM > opts.gpsMaxOffRouteM) return
-        val km = snap.routeKm.coerceIn(0.0, totalKm)
-        val firstFix = lastFixTs == null
-        val dtMin = (ts - lastProgressTs).coerceAtLeast(0L).toDouble() / MIN_MS
-        val staleAnchor = ts - lastProgressTs > REACQUIRE_MS
-        val gapAhead = km - floorKm
-        if (!firstFix && !staleAnchor) {
-            val maxAdv = opts.maxSpeedKmh / 60.0 * dtMin + 2.0
-            if (gapAhead > maxAdv + 3.0) return   // teleport ahead: ignore
-            if (gapAhead < -4.0) return            // behind confirmed floor: ignore
-        }
 
         // Update smoothed GPS speed (prefer hardware Doppler speed when valid, else route delta/dt).
         val rawSpeedKmh: Float? = when {
@@ -271,7 +279,18 @@ class RideEngine(
         // Station crossings: any stop now within tolerance ahead of the floor.
         val reach = km + opts.gpsCrossToleranceKm
         var newIdx = lastStationIdx
-        while (newIdx + 1 <= n - 1 && dist[newIdx + 1] <= reach) newIdx++
+        for (i in lastStationIdx + 1 until n) {
+            if (dist[i] > reach) break
+            if (stops[i].hasTime) newIdx = i
+        }
+        // A schedule or broad cell radius must not confirm destination arrival.
+        val terminal = stops.last()
+        if (km >= totalKm - 0.35 && accuracyM <= 100f &&
+            terminal.lat != null && terminal.lng != null &&
+            distanceToMeters(lat, lng, terminal.lat, terminal.lng) <= 350.0) {
+            arrivalConfirmed = true
+            newIdx = n - 1
+        } else if (newIdx == n - 1) newIdx = (n - 2 downTo lastStationIdx).firstOrNull { stops[it].hasTime } ?: lastStationIdx
         if (newIdx > lastStationIdx) {
             var best = -1
             var bestGap = Double.MAX_VALUE
@@ -285,6 +304,12 @@ class RideEngine(
         }
     }
 
+    private fun distanceToMeters(lat: Double, lng: Double, targetLat: Double, targetLng: Double): Double {
+        val dx = (lng - targetLng) * 111_320.0 * cos(Math.toRadians((lat + targetLat) / 2))
+        val dy = (lat - targetLat) * 110_570.0
+        return sqrt(dx * dx + dy * dy)
+    }
+
     // ------------------------------------------------------------------ cell towers
 
     /**
@@ -292,8 +317,12 @@ class RideEngine(
      * tower key in the offline database.
      */
     fun onCells(ts: Long, cells: List<CellKey>, registered: CellKey?, lookup: (CellKey) -> List<TowerCandidate>) {
+        if (ts < startedAt || (lastCellTs != null && ts <= lastCellTs!!) || arrivalConfirmed) return
         lastCellTs = ts
         lastCellLabel = (registered ?: cells.firstOrNull())?.shortLabel()
+        // GPS is higher quality; never replace an active accurate fix with a cell approximation.
+        if (lastGpsTs?.let { ts - it in 0L..GPS_FRESH_MS } == true) return
+        if (lastFixTs?.let { ts <= it } == true) return
         val ordered = ArrayList<CellKey>(cells.size + 1)
         if (registered != null) ordered.add(registered)
         for (c in cells) if (c != registered) ordered.add(c)
@@ -313,7 +342,7 @@ class RideEngine(
             for (c in cands) {
                 val idxs = stopIndexesByCode[c.stationCode] ?: continue
                 for (i in idxs) {
-                    if (i <= lastStationIdx) continue
+                    if (i <= lastStationIdx || i == n - 1) continue
                     if (!stops[i].hasTime) continue
                     if (!seen.add(i)) continue
                     val gapKm = dist[i] - floorKm
@@ -355,6 +384,14 @@ class RideEngine(
 
     fun onManual(ts: Long, stopIdx: Int) {
         val idx = stopIdx.coerceIn(0, n - 1)
+        arrivalConfirmed = idx == n - 1
+        prevAcceptedGpsTs = null
+        prevAcceptedGpsKm = null
+        smoothedSpeedKmh = null
+        lastGpsTs = null
+        lastGpsLat = null
+        lastGpsLng = null
+        lastGpsAcc = null
         addDelaySample(idx, ts, FixSource.MANUAL)
         lastStationIdx = idx
         floorKm = dist[idx]
@@ -401,9 +438,10 @@ class RideEngine(
     }
 
     private fun lastIndexAtOrBefore(km: Double): Int {
-        var idx = 0
-        for (i in 1 until n) {
-            if (dist[i] <= km + 0.05) idx = i else break
+        var idx = boardStopIdx
+        for (i in boardStopIdx + 1 until n) {
+            if (dist[i] > km + 0.05) break
+            if (stops[i].hasTime) idx = i
         }
         return idx
     }
@@ -428,7 +466,7 @@ class RideEngine(
             FixSource.MANUAL -> MANUAL_FRESH_MS
             null -> 0L
         }
-        val fresh = fixTs != null && age <= freshWindow
+        val fresh = fixTs != null && age in 0L..freshWindow
 
         var estimated = true
         if (fresh && source == FixSource.GPS) {
@@ -438,8 +476,11 @@ class RideEngine(
         if (progress > totalKm) progress = totalKm
 
         val hasDistance = totalKm > 0.5
-        val arrived = hasDistance && progress >= totalKm - 0.05
-        if (arrived) estimated = false
+        val arrived = arrivalConfirmed
+        if (arrived) {
+            progress = totalKm
+            estimated = false
+        }
 
         val status = when {
             arrived -> TrackStatus.ARRIVED
@@ -451,11 +492,14 @@ class RideEngine(
         val curIdx: Int
         val nextIdx: Int?
         if (hasDistance) {
-            curIdx = lastIndexAtOrBefore(progress)
-            nextIdx = if (curIdx < n - 1 && !arrived) curIdx + 1 else null
+            val candidate = lastIndexAtOrBefore(progress)
+            curIdx = if (arrived) n - 1 else if (candidate == n - 1) {
+                (n - 2 downTo 0).firstOrNull { stops[it].hasTime } ?: candidate
+            } else candidate
+            nextIdx = if (!arrived) ((curIdx + 1) until n).firstOrNull { stops[it].hasTime } else null
         } else {
             curIdx = lastStationIdx
-            nextIdx = if (lastStationIdx < n - 1) lastStationIdx + 1 else null
+            nextIdx = ((lastStationIdx + 1) until n).firstOrNull { stops[it].hasTime }
         }
 
         val nextEta = nextIdx?.let { expectedArrMs(it) }
@@ -486,7 +530,7 @@ class RideEngine(
             nextStopIdx = nextIdx,
             progressKm = progress,
             totalKm = totalKm,
-            measuredKm = progress.takeIf { lastFixTs != null },
+            measuredKm = anchorKm.takeIf { lastFixTs != null },
             lastStationIdx = lastStationIdx,
             boardStopIdx = boardStopIdx,
             lastFixAt = fixTs,

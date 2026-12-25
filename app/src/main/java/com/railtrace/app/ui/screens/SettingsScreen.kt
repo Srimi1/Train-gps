@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.railtrace.app.BuildConfig
+import com.railtrace.app.sync.TransportPolicy
 import com.railtrace.app.data.Settings
 import com.railtrace.app.data.ThemeMode
 import com.railtrace.app.ui.AppViewModel
@@ -299,11 +300,16 @@ fun SettingsScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = {
-                                Settings(ctx).backendUrl = backendUrl
-                                backendUrl = Settings(ctx).backendUrl
-                                editingUrl = false
-                                vm.refreshHome()
-                                showMsg("Backend endpoint saved")
+                                if (TransportPolicy.normalizeBackend(backendUrl, BuildConfig.DEBUG) == null) {
+                                    showMsg("Enter an HTTPS endpoint or leave it blank")
+                                } else {
+                                    Settings(ctx).backendUrl = backendUrl
+                                    backendUrl = Settings(ctx).backendUrl
+                                    survey = Settings(ctx).surveyEnabled
+                                    editingUrl = false
+                                    vm.refreshHome()
+                                    showMsg("Backend endpoint saved")
+                                }
                             },
                             shape = RoundedCornerShape(12.dp),
                         ) {
@@ -312,6 +318,7 @@ fun SettingsScreen(
                         OutlinedButton(
                             onClick = {
                                 Settings(ctx).resetBackendToDefault()
+                                survey = Settings(ctx).surveyEnabled
                                 backendUrl = Settings(ctx).backendUrl
                                 editingUrl = false
                                 vm.refreshHome()
@@ -361,7 +368,7 @@ fun SettingsScreen(
                     Column(Modifier.weight(1f)) {
                         Text("Share cell-tower samples", style = MaterialTheme.typography.bodyLarge, color = colors.onBg)
                         Text(
-                            if (survey) "Opted in · uploads anonymous tower + GPS fixes" else "Off by default · zero data leaves device",
+                            if (survey) "Opted in · towers, approximate location, time and install ID" else "Off · no survey data uploaded",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (survey) colors.amber else colors.muted,
                         )
@@ -369,9 +376,10 @@ fun SettingsScreen(
                     Spacer(Modifier.width(12.dp))
                     Switch(
                         checked = survey,
+                        enabled = Settings(ctx).isUsingDefaultBackend,
                         onCheckedChange = { checked ->
-                            survey = checked
                             Settings(ctx).surveyEnabled = checked
+                            survey = Settings(ctx).surveyEnabled
                             vm.refreshHome()
                         },
                     )
@@ -389,7 +397,7 @@ fun SettingsScreen(
                             showMsg(msg)
                         }
                     },
-                    enabled = busy == null,
+                    enabled = busy == null && survey,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()

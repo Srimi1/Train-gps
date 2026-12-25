@@ -92,8 +92,6 @@ object WakeUpAlarmEvaluator {
 
         // Already crossed or arrived at/past the target stop.
         if (snapshot.arrived) return true
-        val curIdx = snapshot.currentStopIdx
-        if (curIdx != null && curIdx >= alarm.stopIdx) return true
         if (snapshot.lastStationIdx >= alarm.stopIdx) return true
 
         // Distance-based trigger when route distances are known.

@@ -119,7 +119,7 @@ fun HomeScreen(
                         color = colors.onBg,
                     )
                     Text(
-                        "Offline Indian Railways · GPS + Cell",
+                        "Onboard tracking · GPS + offline estimates",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                     )
@@ -136,11 +136,11 @@ fun HomeScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     EditorialHeroHeadline(
-                        topLine = "Know where your",
-                        accentItalicLine = "train is live.",
+                        topLine = "Keep your",
+                        accentItalicLine = "journey in view.",
                     )
                     Text(
-                        "Follow any Indian Railways train offline using GPS and 1.67M cell towers — zero internet, zero login, zero ads.",
+                        "Track your onboard journey using GPS and offline route data. Without a signal, see an explicitly labeled timetable or cell estimate.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.muted,
                     )

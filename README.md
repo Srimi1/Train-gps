@@ -7,7 +7,7 @@
 
 # RailTrace
 
-**100% Offline-First Live Train Tracker for Indian Railways — Built for Android.**
+**Offline-first onboard train tracking for Indian Railways, with clearly labeled timetable estimates.**
 
 [![Release v2.0.0](https://img.shields.io/badge/Release-v2.0.0-145CFF?style=for-the-badge&logo=github)](https://github.com/Srimi1/Train-gps/releases/tag/v2.0.0)
 [![Download APK](https://img.shields.io/badge/Download-app--release.apk_(33.1_MB)-006842?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/v2.0.0/app-release.apk)
@@ -32,11 +32,15 @@
 
 ---
 
-RailTrace tracks your train across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a complete all-India timetable and cell-tower SQLite database bundled right inside the APK (**5,208 trains · 8,990 stations · 417,080 stops · 1,679,298 cell towers**).
+RailTrace tracks your train across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a dated, incomplete all-India timetable and cell-tower SQLite database bundled right inside the APK (**5,208 trains · 8,990 stations · 417,080 stops · 1,679,298 cell towers**).
 
 It works in **airplane mode (GPS)** or **zero mobile data (GPS + Cell Towers)** — with **zero mandatory login, zero ads, zero tracking SDKs, and zero `READ_PHONE_STATE` permission**.
 
 ---
+
+## 2.1 reliability candidate
+
+Two scheduled services (15126 Patna–Banaras and 12791 Secunderabad–Danapur) and current station aliases are refreshed by a small bundled overlay. GPS acquisition time, arrival confirmation, cell fallback and source labels are corrected. See [Tracking limitations](docs/TRACKING_LIMITATIONS.md), [Timetable corrections](docs/timetable-overlay.md), and [Security](SECURITY.md). This repository candidate does **not** include a live official rail telemetry feed. The v2.0.0 links below refer to the previous published release, not this unreleased candidate.
 
 ## Live Demo & Walkthrough
 
@@ -105,7 +109,7 @@ Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.0
 2. **Permissions**: On first launch, follow (or skip) the lightweight Onboarding Guide to grant **Precise Location** (for GPS + serving cell towers), **Notifications** (Android 13+ live progress & wake-up alarms), and optional **Unrestricted Battery** for overnight journeys.
 3. **Track**: Search any train number/name or **From → To** station pair → tap **Nearest (GPS)** or pick your boarding station → **Start Live Tracking**.
 
-> **Signing note**: The `v2.0.0` release APK is signed with the project's local keystore so it can be sideloaded immediately. If distributing on Google Play or long-term channels, configure your own `keystore.properties` (see [Signing](#signing)).
+> **Signing note:** The published v2.0.0 APK used a temporary Android debug signing certificate. A new signing key cannot upgrade that installation in place. Back up/export any needed history before uninstalling. The 2.1 release workflow requires a durable production signing key; until then, build and test privately.
 
 ---
 
@@ -215,7 +219,7 @@ flowchart TD
 ./gradlew --no-daemon :app:assembleRelease
 ```
 
-Override the default Supabase URL or publishable anon key at build time *(never embed `service_role` or `ADMIN_TOKEN` in an APK)*:
+Offline operation is the default. No publishable anon credential is bundled by default; optional authenticated survey and pack services require a configured publishable anon key. Override the Supabase URL or provide the publishable anon key at build time *(never embed `service_role` or `ADMIN_TOKEN` in an APK)*:
 
 ```bash
 ./gradlew --no-daemon :app:assembleRelease \
@@ -225,7 +229,7 @@ Override the default Supabase URL or publishable anon key at build time *(never 
 
 ### Signing
 
-[`app/build.gradle.kts`](app/build.gradle.kts) automatically reads `keystore.properties` from the repository root when present (ignored by `.gitignore`); otherwise it falls back to the local debug keystore.
+[`app/build.gradle.kts`](app/build.gradle.kts) automatically reads `keystore.properties` from the repository root when present (ignored by `.gitignore`); without it, the release APK is built unsigned. Debug builds are for testing only; the release workflow refuses to publish debug-signed or unsigned APKs.
 
 ```properties
 storeFile=/absolute/path/to/railtrace-release.jks
@@ -238,7 +242,7 @@ keyPassword=your-key-password
 
 ## Supabase Backend (Optional)
 
-RailTrace works 100% standalone without any server. When you opt into crowdsourced cell-tower surveys or check for updated offline `rail.db` packs, the app talks to its lightweight **Supabase** Edge Function using lean `HttpURLConnection` (no heavy cloud SDKs bundled).
+RailTrace works 100% standalone without any server. When configured with a publishable anon key and you opt into crowdsourced cell-tower surveys or check for updated offline `rail.db` packs, the app talks to its lightweight **Supabase** Edge Function using lean `HttpURLConnection` (no heavy cloud SDKs bundled).
 
 - **Postgres Schema & RLS Migration**: [`backend/supabase/migrations/001_railtrace_schema.sql`](backend/supabase/migrations/001_railtrace_schema.sql)
 - **Deno Edge Function**: [`backend/supabase/functions/railtrace-api/index.ts`](backend/supabase/functions/railtrace-api/index.ts)

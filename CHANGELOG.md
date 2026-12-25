@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [2.1.0] — Candidate (not published)
+
+- Refreshed schedules for trains 15126 and 12791; added BNRS/DDU/PRYJ/PRRB aliases and excluded non-stopping geometry nodes from passenger search and boarding.
+- GPS readings use actual acquisition age, reject stale and out-of-order inputs, prefer a fresh GPS fix over cell estimates, and require physical proximity or a manual anchor to confirm arrival. Timetable-only estimates are explicitly labeled, not remote live tracking.
+- Removed the hardcoded default publishable token; build-time configuration is required for authenticated cloud features.
+- Added location consent and transport validation, fail-closed pack integrity and version checks, backend request bounds and location minimization.
+- Prevented production APK publication with an ephemeral debug key; previous release signing continuity is not available.
+- Test cases cover missing routes, invalid locations, stale fixes, false arrival, GPS priority, and security boundaries. Physical onboard performance remains unverified.
+
 ## [2.0.0] — 2026-12-25
 
 A complete visual, interactive, and backend overhaul while keeping the core **100% offline Indian Railways tracking engine** intact.
