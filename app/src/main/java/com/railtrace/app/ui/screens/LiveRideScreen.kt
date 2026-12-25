@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Search
@@ -106,10 +105,9 @@ import com.railtrace.app.tracking.RideText
 import com.railtrace.app.tracking.TrackingController
 import com.railtrace.app.ui.AppViewModel
 import com.railtrace.app.ui.Fmt
-import com.railtrace.app.ui.components.AnimatedExpressTrainBanner
 import com.railtrace.app.ui.components.EmptyHint
-import com.railtrace.app.ui.components.Interactive360Globe
-import com.railtrace.app.ui.components.NavyGradientBand
+import com.railtrace.app.ui.components.InstrumentCard
+import com.railtrace.app.ui.components.MonochromeTrainSchematic
 import com.railtrace.app.ui.components.OfflineRouteMapCanvas
 import com.railtrace.app.ui.components.Panel
 import com.railtrace.app.ui.components.Pill
@@ -176,7 +174,7 @@ fun LiveRideScreen(
         return
     }
 
-    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Timeline, 1 = 2D Map, 2 = 360° Globe
+    var tab by rememberSaveable { mutableIntStateOf(0) } // 0 = Timeline, 1 = 2D Vector Map
     var showAllPassed by rememberSaveable { mutableStateOf(false) }
     var actionStopIdx by remember { mutableStateOf<Int?>(null) }
     var showCorrectionSheet by remember { mutableStateOf(false) }
@@ -231,7 +229,7 @@ fun LiveRideScreen(
                     Text(
                         ride.trainNo,
                         style = MaterialTheme.typography.titleMedium.tabular().copy(fontFamily = FontFamily.Monospace),
-                        color = colors.amber,
+                        color = colors.onBg,
                         fontWeight = FontWeight.Bold,
                     )
                     StatusPill(snap)
@@ -254,7 +252,7 @@ fun LiveRideScreen(
                 Icon(
                     imageVector = if (alarm != null) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsNone,
                     contentDescription = "Wake-up alarm",
-                    tint = if (alarm != null) colors.amber else colors.muted,
+                    tint = if (alarm != null) colors.onBg else colors.muted,
                 )
             }
             IconButton(
@@ -265,13 +263,13 @@ fun LiveRideScreen(
             }
         }
 
-        // 3-Way View Switcher (Timeline | 2D Map | 360° Globe)
+        // Clean 2-Way View Switcher (Timeline | 2D Vector Map)
         Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             SegmentedToggle(
-                options = listOf("Timeline", "2D Map", "360° Globe"),
-                selectedIndex = tab,
+                options = listOf("Timeline", "2D Vector Map"),
+                selectedIndex = tab.coerceIn(0, 1),
                 onSelect = { tab = it },
-                icons = listOf(Icons.Rounded.Route, Icons.Rounded.Map, Icons.Rounded.Public),
+                icons = listOf(Icons.Rounded.Route, Icons.Rounded.Map),
             )
         }
 
@@ -439,7 +437,7 @@ fun LiveRideScreen(
                 }
             }
 
-            1 -> {
+            else -> {
                 // 100% Offline 2D Vector Route Map Tab
                 Column(
                     modifier = Modifier
@@ -453,29 +451,6 @@ fun LiveRideScreen(
                         snapshot = snap,
                         wakeUpAlarm = alarm,
                         onSelectStopAction = { idx -> actionStopIdx = idx },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                    CompactMapTelemetryFooter(ride = ride, snap = snap, uiClockMs = uiClockMs)
-                }
-            }
-
-            else -> {
-                // 100% Offline Interactive 360° 3D Live Globe Tab!
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Interactive360Globe(
-                        route = ride.route,
-                        snapshot = snap,
-                        initialZoom = 2.35f,
-                        autoRotateDefault = false,
-                        showControls = true,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -636,6 +611,7 @@ private fun LiveTelemetryHeroCard(
     snap: RideSnapshot?,
     uiClockMs: Long,
 ) {
+    val colors = RailTheme.colors
     val stops = ride.route.stops
     val arrived = snap?.arrived == true
     val nextStop = snap?.nextStopIdx?.let { stops.getOrNull(it) }
@@ -647,16 +623,18 @@ private fun LiveTelemetryHeroCard(
     val remKm = if (nextStop != null) (nextStop.distanceKm - snap.progressKm).coerceAtLeast(0.0) else null
     val countdown = RideText.countdownText(snap?.nextEtaAt, uiClockMs)
 
-    val paperInk = Color(0xFFFFFDF7)
-    val skyMuted = Color(0xFFBCE4FF)
-    val goldAccent = Color(0xFFFFCC54)
-
-    NavyGradientBand(contentPadding = 16.dp, cornerRadius = 20.dp) {
-        // Live Speed-Reactive Express Train Strip
-        AnimatedExpressTrainBanner(
-            height = 66.dp,
+    InstrumentCard(
+        containerColor = colors.surface1,
+        borderColor = colors.inkBorder,
+        contentPadding = 16.dp,
+        cornerRadius = 16.dp,
+    ) {
+        // Monochrome 2D Architectural Wireframe Train Strip synced to live GPS speed
+        MonochromeTrainSchematic(
+            height = 68.dp,
             speedKmh = snap?.speedKmh,
             stopped = arrived,
+            showSpeedBadge = true,
         )
         Spacer(Modifier.height(12.dp))
 
@@ -665,22 +643,22 @@ private fun LiveTelemetryHeroCard(
                 Text(
                     if (arrived) "DESTINATION REACHED" else "NEXT STOP",
                     style = MaterialTheme.typography.labelSmall,
-                    color = skyMuted,
+                    color = colors.muted,
                 )
                 Spacer(Modifier.height(2.dp))
                 if (arrived) {
                     val dest = stops.last()
-                    Text(dest.name, style = MaterialTheme.typography.headlineMedium, color = paperInk)
+                    Text(dest.name, style = MaterialTheme.typography.headlineMedium, color = colors.onBg)
                     Text(
                         "${dest.code} · Journey complete",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFF6EE7B7),
+                        color = colors.green,
                     )
                 } else if (nextStop != null) {
                     Text(
                         nextStop.name,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = paperInk,
+                        color = colors.onBg,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -692,10 +670,10 @@ private fun LiveTelemetryHeroCard(
                             if (countdown != null) append(" · $countdown")
                         },
                         style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = skyMuted,
+                        color = colors.muted,
                     )
                 } else {
-                    Text("Acquiring route…", style = MaterialTheme.typography.titleLarge, color = skyMuted)
+                    Text("Acquiring route…", style = MaterialTheme.typography.titleLarge, color = colors.muted)
                 }
             }
 
@@ -706,7 +684,7 @@ private fun LiveTelemetryHeroCard(
                     RailLottieAnimation(
                         rawRes = R.raw.anim_arrived_check,
                         fallbackIcon = Icons.Rounded.CheckCircle,
-                        fallbackTint = Color(0xFF6EE7B7),
+                        fallbackTint = colors.green,
                         size = 52.dp,
                         iterations = 1,
                     )
@@ -716,21 +694,15 @@ private fun LiveTelemetryHeroCard(
                         Text(
                             "Sched ${Fmt.scheduleClock(ride.route.originDepClockMin, schedArr)}",
                             style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = skyMuted,
+                            color = colors.muted,
                         )
                     }
                     Text(
                         RideText.etaClock(snap.nextEtaAt),
                         style = MaterialTheme.typography.headlineLarge.tabular(),
-                        color = goldAccent,
+                        color = colors.onBg,
                     )
-                    val delayOnNavy = when {
-                        snap.delayMin == null -> skyMuted
-                        snap.delayMin >= 3 -> Color(0xFFFF8A8A)
-                        snap.delayMin <= -3 -> Color(0xFF8ED3FF)
-                        else -> Color(0xFF6EE7B7)
-                    }
-                    Pill(RideText.delayPhrase(snap.delayMin), delayOnNavy)
+                    Pill(RideText.delayPhrase(snap.delayMin), delayColor(snap.delayMin))
                 }
             }
         }
@@ -751,7 +723,7 @@ private fun LiveTelemetryHeroCard(
             RailLottieAnimation(
                 rawRes = lottieRaw,
                 fallbackIcon = fallbackIc,
-                fallbackTint = goldAccent,
+                fallbackTint = colors.onBg,
                 size = 28.dp,
                 iterations = if (snap?.status == TrackStatus.ARRIVED) 1 else LottieConstants.IterateForever,
             )
@@ -760,13 +732,13 @@ private fun LiveTelemetryHeroCard(
                 if (samples == 0) "Waiting for first station crossing to measure delay"
                 else "$samples crossing sample${if (samples == 1) "" else "s"} · spread ±${snap?.delaySpreadMin ?: 0} min",
                 style = MaterialTheme.typography.labelSmall.tabular(),
-                color = skyMuted,
+                color = colors.muted,
                 modifier = Modifier.weight(1f),
             )
         }
 
         Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+        HorizontalDivider(color = colors.outline)
         Spacer(Modifier.height(10.dp))
 
         Row(
@@ -776,18 +748,19 @@ private fun LiveTelemetryHeroCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
+                color = colors.surface2,
+                border = BorderStroke(1.dp, colors.outline),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(13.dp))
+                    Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = colors.green, modifier = Modifier.size(13.dp))
                     Text(
                         RideText.sourceChip(snap),
                         style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = paperInk,
+                        color = colors.onBg,
                     )
                 }
             }
@@ -796,15 +769,16 @@ private fun LiveTelemetryHeroCard(
             if (spd != null) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = colors.surface2,
+                    border = BorderStroke(1.dp, colors.outline),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = goldAccent, modifier = Modifier.size(13.dp))
-                        Text(spd, style = MaterialTheme.typography.labelSmall.tabular(), color = goldAccent)
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = colors.onBg, modifier = Modifier.size(13.dp))
+                        Text(spd, style = MaterialTheme.typography.labelSmall.tabular(), color = colors.onBg)
                     }
                 }
             }
@@ -815,7 +789,7 @@ private fun LiveTelemetryHeroCard(
             Text(
                 "${(confAnim * 100).roundToInt()}% · $fixAge",
                 style = MaterialTheme.typography.labelSmall.tabular(),
-                color = skyMuted,
+                color = colors.muted,
             )
         }
 
@@ -824,10 +798,10 @@ private fun LiveTelemetryHeroCard(
             progress = { confAnim },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
-                .clip(RoundedCornerShape(3.dp)),
-            color = goldAccent,
-            trackColor = Color.White.copy(alpha = 0.2f),
+                .height(4.dp)
+                .clip(RoundedCornerShape(2.dp)),
+            color = colors.onBg,
+            trackColor = colors.surface3,
         )
     }
 }

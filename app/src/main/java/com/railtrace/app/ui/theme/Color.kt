@@ -8,9 +8,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * RailTrace v2 Color Gamut — directly modeled on MySkap (`--paper #F4F0E7`, `--cream #EBE5D8`,
- * `--sheet #FFFDF7`, `--ink #111316`, `--blue #145CFF`, `--navy #0D347F`, `--line #D9D2C4`,
- * `--muted #4E4F4C`, sky glow `#52B8FC`, warm highlight `#FFCC54`).
+ * RailTrace v2.1 Monochrome 2D Architectural Color System.
+ *
+ * Original high-contrast black-and-white railway instrument palette anchored on the 2D offline
+ * vector map aesthetic: matte obsidian / pure white canvases, razor-sharp 1dp hairline borders,
+ * pure monochrome primary chrome, and strictly restrained functional signal dots (green on-time,
+ * red delayed/alarm) reserved exclusively for real railway telemetry.
  */
 @Immutable
 data class RailColors(
@@ -22,79 +25,86 @@ data class RailColors(
     val inkBorder: Color,
     val onBg: Color,
     val muted: Color,
-    /** Primary MySkap Cobalt Blue accent (`--blue`). */
+    /** High-contrast monochrome primary action color (pure white in Dark, pitch black in White). */
     val amber: Color,
     val onAmber: Color,
     val amberContainer: Color,
-    /** Deep MySkap Royal Navy band (`--navy`) & luminous gradient start (`#0B48D1`). */
-    val navy: Color,
-    val navyBright: Color,
-    val skyGlow: Color,
-    /** Warm MySkap highlight gold (`#FFCC54` / `#B87A00`) for favorites & headlamps. */
+    /** Deep cartography backdrop for vector map canvases. */
+    val mapBg: Color,
+    /** Subtle vector landmass fill for 2D India cartography. */
+    val mapLand: Color,
+    /** Crisp hairline outline for vector coastlines and borders. */
+    val mapStroke: Color,
+    /** Subtle accent tint for favorite stars and highlighted beacons. */
     val gold: Color,
+    /** Functional signal: on-time / GPS live lock / completed track. */
     val green: Color,
+    /** Functional signal: delayed / wake-up alarm / stop tracking. */
     val red: Color,
+    /** Subtle cool monochrome silver-slate for GPS accuracy rings & early status. */
     val blue: Color,
     val mapGrid: Color,
     val isDark: Boolean,
 )
 
-/** Default MySkap Paper & Electric Cobalt gamut. */
-val MySkapPaperColors = RailColors(
-    bg = Color(0xFFF4F0E7),             // --paper
-    surface1 = Color(0xFFFFFDF7),       // --sheet
-    surface2 = Color(0xFFEBE5D8),       // --cream
-    surface3 = Color(0xFFDFD8C8),       // warm cream track
-    outline = Color(0xFFD9D2C4),        // --line
-    inkBorder = Color(0xFF111316),      // --ink (hard offset print shadows & badges)
-    onBg = Color(0xFF111316),           // --ink
-    muted = Color(0xFF4E4F4C),          // --muted
-    amber = Color(0xFF145CFF),          // --blue (primary Cobalt brand accent!)
-    onAmber = Color(0xFFFFFFFF),
-    amberContainer = Color(0xFFE4EEFF), // soft sky-cobalt fill
-    navy = Color(0xFF0D347F),           // --navy
-    navyBright = Color(0xFF0B48D1),     // hero gradient start
-    skyGlow = Color(0xFF52B8FC),        // radial sky glow
-    gold = Color(0xFFC48200),           // readable warm gold on paper
-    green = Color(0xFF006842),          // MySkap emerald
-    red = Color(0xFFCC1717),            // MySkap crimson
-    blue = Color(0xFF1045BC),           // --link deep cobalt
-    mapGrid = Color(0xFFDCE4F2),
-    isDark = false,
-)
-
-/** Night-cabin Midnight Navy dark adaptation of the MySkap gamut. */
-val MidnightNavyColors = RailColors(
-    bg = Color(0xFF090E1A),
-    surface1 = Color(0xFF111829),
-    surface2 = Color(0xFF18233A),
-    surface3 = Color(0xFF22304D),
-    outline = Color(0xFF2A3B5E),
-    inkBorder = Color(0xFF3B82FF),
-    onBg = Color(0xFFF4F0E7),           // warm paper ink on dark navy
-    muted = Color(0xFF9CB0D1),
-    amber = Color(0xFF3B82FF),          // luminous MySkap cobalt for dark mode
-    onAmber = Color(0xFFFFFFFF),
-    amberContainer = Color(0xFF132957),
-    navy = Color(0xFF0D347F),
-    navyBright = Color(0xFF145CFF),
-    skyGlow = Color(0xFF52B8FC),
-    gold = Color(0xFFFFCC54),           // MySkap warm amber highlight
-    green = Color(0xFF34D399),
-    red = Color(0xFFFF6B6B),
-    blue = Color(0xFF52B8FC),
-    mapGrid = Color(0xFF1B2945),
+/** Default Obsidian Black & White Monochrome 2D Instrument theme. */
+val ObsidianMonoColors = RailColors(
+    bg = Color(0xFF090B0E),             // Matte obsidian charcoal
+    surface1 = Color(0xFF111419),       // Elevated architectural card
+    surface2 = Color(0xFF171B22),       // Control pill & recessed surface
+    surface3 = Color(0xFF212630),       // Track & skeleton surface
+    outline = Color(0xFF262C36),        // 1dp hairline divider
+    inkBorder = Color(0xFF3E4654),      // Focused crisp hairline
+    onBg = Color(0xFFF5F6F8),           // Stark pure off-white ink
+    muted = Color(0xFF8B94A2),          // Cool architectural graphite
+    amber = Color(0xFFFFFFFF),          // Pure white monochrome primary
+    onAmber = Color(0xFF090B0E),        // Pitch ink on white CTAs
+    amberContainer = Color(0xFF1C212B), // Subtle graphite badge container
+    mapBg = Color(0xFF080A0D),          // Deep dark 2D vector map canvas
+    mapLand = Color(0xFF12161E),        // Crisp vector India landmass
+    mapStroke = Color(0xFF323B49),      // Razor-thin vector coastline
+    gold = Color(0xFFE5E7EB),           // Silver-white monochrome highlight
+    green = Color(0xFF34D399),          // Restrained live/on-time signal
+    red = Color(0xFFF87171),            // Restrained delay/alarm signal
+    blue = Color(0xFF94A3B8),           // Neutral monochrome slate
+    mapGrid = Color(0xFF171C25),        // Subtle topographic graticule
     isDark = true,
 )
 
-/** True AMOLED Ink black adaptation of the MySkap gamut. */
-val AmoledInkColors = MidnightNavyColors.copy(
+/** Stark Daylight Black & White Monochrome theme for bright train windows. */
+val WhiteMonoColors = RailColors(
+    bg = Color(0xFFF7F7F5),             // Matte architectural white
+    surface1 = Color(0xFFFFFFFF),       // Pure white card
+    surface2 = Color(0xFFEEEEEC),       // Light monochrome stone
+    surface3 = Color(0xFFE2E2DF),       // Track & skeleton surface
+    outline = Color(0xFFD8D8D4),        // Crisp 1dp hairline
+    inkBorder = Color(0xFF111214),      // Strong monochrome keyline
+    onBg = Color(0xFF0A0B0D),           // Pitch ink black
+    muted = Color(0xFF5F636B),          // Neutral charcoal graphite
+    amber = Color(0xFF0A0B0D),          // Pitch black monochrome primary
+    onAmber = Color(0xFFFFFFFF),        // Pure white text on black CTAs
+    amberContainer = Color(0xFFEAEAE6), // Subtle monochrome pill fill
+    mapBg = Color(0xFFF3F3F0),          // Clean matte 2D vector canvas
+    mapLand = Color(0xFFFFFFFF),        // Pure white landmass
+    mapStroke = Color(0xFFB8B8B2),      // Crisp drafting coastline
+    gold = Color(0xFF111214),           // Ink highlight
+    green = Color(0xFF0E7C52),          // Restrained emerald signal
+    red = Color(0xFFC62828),            // Restrained crimson signal
+    blue = Color(0xFF475569),           // Neutral monochrome slate
+    mapGrid = Color(0xFFE5E5E0),        // Subtle drafting grid
+    isDark = false,
+)
+
+/** True OLED Pitch Black monochrome theme for overnight battery savings. */
+val OledMonoColors = ObsidianMonoColors.copy(
     bg = Color(0xFF000000),
-    surface1 = Color(0xFF0A0F1A),
-    surface2 = Color(0xFF131C2E),
-    surface3 = Color(0xFF1D2A42),
-    outline = Color(0xFF1E2C47),
-    mapGrid = Color(0xFF132038),
+    surface1 = Color(0xFF0A0C0F),
+    surface2 = Color(0xFF12151B),
+    surface3 = Color(0xFF1B2028),
+    outline = Color(0xFF1E232C),
+    mapBg = Color(0xFF000000),
+    mapLand = Color(0xFF0C0F14),
+    mapGrid = Color(0xFF11151C),
 )
 
 fun RailColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
@@ -102,13 +112,13 @@ fun RailColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
         primary = amber,
         onPrimary = onAmber,
         primaryContainer = amberContainer,
-        onPrimaryContainer = skyGlow,
-        secondary = skyGlow,
-        onSecondary = Color(0xFF041428),
-        secondaryContainer = Color(0xFF102A54),
-        onSecondaryContainer = skyGlow,
+        onPrimaryContainer = onBg,
+        secondary = muted,
+        onSecondary = bg,
+        secondaryContainer = surface2,
+        onSecondaryContainer = onBg,
         tertiary = green,
-        onTertiary = Color(0xFF002014),
+        onTertiary = Color(0xFF041D14),
         background = bg,
         onBackground = onBg,
         surface = surface1,
@@ -118,7 +128,7 @@ fun RailColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
         outline = outline,
         outlineVariant = outline,
         error = red,
-        onError = Color(0xFF2A0000),
+        onError = Color(0xFF2B0606),
         surfaceContainer = surface1,
         surfaceContainerLow = bg,
         surfaceContainerHigh = surface2,
@@ -129,11 +139,11 @@ fun RailColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
         primary = amber,
         onPrimary = onAmber,
         primaryContainer = amberContainer,
-        onPrimaryContainer = navy,
-        secondary = navy,
+        onPrimaryContainer = onBg,
+        secondary = muted,
         onSecondary = Color.White,
-        secondaryContainer = Color(0xFFD9EFFF),
-        onSecondaryContainer = navy,
+        secondaryContainer = surface2,
+        onSecondaryContainer = onBg,
         tertiary = green,
         onTertiary = Color.White,
         background = bg,
@@ -153,4 +163,4 @@ fun RailColors.toMaterialColorScheme(): ColorScheme = if (isDark) {
     )
 }
 
-val LocalRailColors = staticCompositionLocalOf { MySkapPaperColors }
+val LocalRailColors = staticCompositionLocalOf { ObsidianMonoColors }

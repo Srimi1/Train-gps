@@ -5,53 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [2.0.0] — 2026-12-25
+## [2.1.0] — 2026-12-25
 
-A complete visual, interactive, and backend overhaul while keeping the core **100% offline Indian Railways tracking engine** intact.
-
-### Added
-- **MySkap Editorial Paper & Electric Cobalt Design System (`DESIGN.md`)**:
-  - Four selectable themes in Settings: **MySkap Paper** (default `#F4F0E7` warm paper + `#145CFF` electric cobalt + `#0D347F` royal navy gradient bands + hard `3dp` ink offset shadows), **Midnight Navy**, **AMOLED Black**, and **System**.
-  - Tabular numerals (`fontFeatureSettings = "tnum"`) enforced across every clock, ETA, countdown, delay delta, distance, and speed figure.
-  - Custom MySkap-tinted vector Lottie animations (`lottie-compose:6.7.1`) for signal-searching radar, live train indicator, arrival celebration, and empty states — with full `ANIMATOR_DURATION_SCALE == 0` reduced-motion fallbacks.
-- **Interactive 360° 3D Spinning Globe (`Interactive360Globe.kt`)**:
-  - 100% offline native Jetpack Compose `Canvas` orthographic spherical projection with 360° drag inertia and pinch-to-zoom (zero WebView, zero map API keys).
-  - Home dashboard globe showing India's major rail corridors and live luminous train pulses.
-  - Live Ride `360° Globe` tab plotting your active train's real `(lat, lng)` route from `rail.db` with a pulsing train beacon.
-- **Speed-Reactive Animated Express Train (`AnimatedExpressTrain.kt`)**:
-  - 60fps native Compose `Canvas` express train scene with parallax overhead catenary masts, sleepers, glowing windows, headlight cone, and animation speed coupled to live GPS speed (`km/h`).
-- **Flagship Live Ride Screen (`Timeline` | `2D Map` | `360° Globe`)**:
-  - Live Telemetry Hero card with smoothed GPS speed (`km/h`), color-coded delay pill, confidence indicator, live-ticking fix age, and animated journey progress rail.
-  - Dual-tone vertical route timeline with smoothly animated proportional Train Position Marker, collapsible passed stops, `"Center on Train"` FAB, searchable full-route Position Correction sheet, and End Ride confirmation dialog.
-  - **100% Offline 2D Vector Route Map (`OfflineRouteMapCanvas.kt`)**: pinch-zoom, pan, reset bounds, collision-avoided station labels, clickable pins, and GPS accuracy ring.
-  - **Station Wake-Up Alarms (`WakeUpAlarmEvaluator`)**: tap any upcoming stop to schedule distance (`5 / 10 / 20 km`) and/or time (`10 / 15 / 30 min`) arrival alerts firing high-priority sound + vibration notifications.
-- **Smart Search & Station-to-Station Discovery**:
-  - Instant indexed **From → To station-to-station** lookup across 5,208 trains and 8,990 stations in `rail.db`, with station autocomplete, swap button, train category filter chips, persisted favorites, and recent searches (`UserDb` schema `v1 → v2` additive migration).
-- **Train Detail & Boarding Picker**:
-  - Visual vertical route timeline with `Day N` dividers, halt durations, inline stop filter, and **1-tap "Nearest (GPS)"** station auto-detection.
-- **Ride History & Crossing Log (`RideHistoryScreen.kt`)**:
-  - Dedicated **History** tab and **Ride Log Detail** screen showing every recorded GPS/Cell/Manual station crossing, observed time, delay delta, delete confirmation, and 1-tap **"Track This Train Again"**.
-- **First-Run Onboarding & Battery Reliability Sheet (`OnboardingSheet.kt`)**:
-  - Skippable onboarding explaining offline GPS + Cell-Tower tracking, clean Location & Android 13+ Notification prompts, and a 1-tap system battery-optimization shortcut.
-- **Upgraded Ongoing Foreground Notification**:
-  - Live journey progress bar, next-stop ETA + delay readout, direct deep-link tap into `LiveRideScreen`, plus **"Reached `<next>`"** and **"End ride"** quick actions.
-- **Supabase Backend (`backend/supabase/`)**:
-  - Reproducible SQL migration with India bounding-box `CHECK` constraints, strict Row Level Security (RLS), atomic deduplicating RPCs, public-read `db-packs` Storage bucket, and Deno Edge Function `railtrace-api`.
-  - Updated `tools/aggregate_surveys.py` and `tools/publish_pack.py` to support Supabase endpoints.
-- **CI & Automated Testing**:
-  - Added `.github/workflows/android-ci.yml` for automated unit testing, Android Lint, and APK builds.
-  - Expanded pure-JVM test suite to **19 unit tests** (`RideEngineTest` + `RailTraceV2Test`).
+Complete visual identity reset into an original **Monochrome Black & White 2D Architectural Vector** design language, built directly around RailTrace's 100% offline 2D vector map.
 
 ### Changed
-- Bumped version to `2.0.0` (`versionCode = 2`), `compileSdk` / `targetSdk` 36, Compose BOM `2026.01.01`.
-- Fixed all Kotlin compiler warnings (`compileDebugKotlin` & `compileReleaseKotlin` build with **0 warnings**) and Android Lint API 29 `CellInfoNr` guard (**0 Lint errors**).
-- Upgraded `app/proguard-rules.pro` for clean R8 release minification (Release APK reduced to **33.08 MiB**).
-- Preserved legacy Cloudflare Worker under `backend/worker/`.
+- **Original Monochrome Design System (`DESIGN.md`)**:
+  - Removed all derivative third-party styling, brand marks, blue gradient bands, and cartoon colors.
+  - Made **Obsidian Monochrome** (`#090B0E` canvas, `#111419` flat `1dp` hairline cards, `#F5F6F8` crisp white ink) the default theme, alongside **White Monochrome** (`#F7F7F5` daylight drafting paper), **True OLED** (`#000000`), and **System**.
+  - Updated splash screen (`colors.xml`) and adaptive launcher icon (`ic_launcher_foreground.xml`) to the original monochrome converging-rails mark.
+- **100% 2D Offline Vector Cartography Base**:
+  - Replaced the 3D sphere globe on Home and Live Ride with pure 2D offline vector maps:
+    - **`IndiaVectorNetworkMap.kt`**: Interactive 2D monochrome India vector map on Home with lat/lng graticule, coastline & ridge contours, Indian Railways trunk corridors, gliding monochrome telemetry pulses, zoom/pan, dynamic `km` scale bar, and tappable junctions.
+    - **`OfflineRouteMapCanvas.kt`**: Upgraded the Live Ride `2D Vector Map` with India's 2D vector coastline backdrop, dynamic kilometer scale bar, minimalist North needle, dashed GPS accuracy ring, and a precision dual-ring radar crosshair reticle.
+  - Simplified Live Ride view switcher to 2 focused tabs: **`Timeline`** | **`2D Vector Map`**.
+- **Refined Black & White Vector Animations**:
+  - Replaced the colored cartoon train banner with **`MonochromeTrainSchematic.kt`**: a 60fps pure black-and-white CAD wireframe locomotive + coaches with rotating spoked wheels, diamond pantograph, overhead catenary masts, forward radar waves, and a scrolling millimeter distance ruler synced smoothly to live GPS speed (`km/h`).
+  - Replaced all 4 Lottie JSONs (`app/src/main/res/raw/anim_*.json`) with pure monochrome vector stroke animations using smooth Bezier easing and full reduced-motion fallbacks.
+
+---
+
+## [2.0.0] — 2026-12-25
+
+- Added Station-to-Station offline discovery (`From → To`), category filters, Favorites & Recent Searches (`UserDb` schema v2), Train Route Detail with 1-tap Nearest Station (GPS), Live Ride Timeline & Offline 2D Vector Map, Station Wake-Up Alarms (`WakeUpAlarmEvaluator`), GPS speed smoothing, Ride History crossing log, upgraded foreground notification with deep-link & quick actions, and optional **Supabase** backend (`backend/supabase/` with strict RLS & `railtrace-api` Edge Function).
+- Expanded pure-JVM test suite to **19 unit tests** with 0 Kotlin warnings and 0 Android Lint errors.
 
 ---
 
 ## [1.0.0] — Initial Offline Release
 
-- Core pure-Kotlin offline tracking engine (`RideEngine.kt`) with GPS polyline snapping, 1.67M cell-tower matching, and rolling median delay estimation.
-- Bundled offline SQLite timetable & cell-tower database (`rail.db` `2026.12.2`).
-- Foreground tracking service (`TrainTrackingService.kt`), basic Compose UI, and legacy Cloudflare Worker backend.
+- Core pure-Kotlin offline tracking engine (`RideEngine.kt`) with GPS polyline snapping, 1.67M cell-tower matching, rolling median delay estimation, bundled `rail.db`, and foreground service.

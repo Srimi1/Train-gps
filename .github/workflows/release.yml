@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to build & publish (e.g. v2.0.0)"
+        description: "Release tag to build & publish (e.g. v2.1.0)"
         required: true
-        default: "v2.0.0"
+        default: "v2.1.0"
 
 permissions:
   contents: write
@@ -82,7 +82,7 @@ jobs:
           APK_SHA256: ${{ steps.apk.outputs.sha256 }}
         run: |
           cat > release-notes.tpl <<'EOF'
-          ## RailTrace __TAG__ — MySkap Editorial UI, 360° 3D Globe & Supabase
+          ## RailTrace __TAG__ — Monochrome 2D Offline Vector Instrument
 
           **100% Offline-First Live Train Tracker for Indian Railways — Built for Android.**
 
@@ -101,15 +101,14 @@ jobs:
 
           ---
 
-          ### What's New in __TAG__
+          ### Highlights in __TAG__
 
-          - **MySkap Editorial Paper & Electric Cobalt Design System (`DESIGN.md`)**: 4 selectable themes (**MySkap Paper** default, **Midnight Navy**, **AMOLED Black**, **System**), tabular numerals (`tnum`), hard-offset cards, and reduced-motion-safe Lottie vector animations.
-          - **100% Offline Interactive 360° 3D Globe**: Native 60fps Jetpack Compose `Canvas` orthographic spherical Earth projection with drag-to-spin, pinch-zoom, India corridors, and your active train's real `rail.db` route plotted live in 3D.
-          - **Speed-Reactive Animated Express Train**: 60fps Compose `Canvas` express train racing past parallax catenary masts and sleepers, scaling velocity with live GPS speed (`km/h`).
-          - **Flagship Live Ride Screen (`Timeline` | `2D Map` | `360° Globe`)**: Live Telemetry Hero, proportional train marker, collapsible passed stops, offline 2D vector polyline map, searchable Position Correction sheet, and **Station Wake-Up Alarms** (distance & ETA triggers).
-          - **Smart Search & Station-to-Station Discovery**: Instant indexed **From → To** search across 5,208 trains & 8,990 stations, category filters, persisted favorites, recent searches (`UserDb` v2), `Day N` route timelines, and **1-tap Nearest Station (GPS)**.
-          - **Ride History & Crossing Log**: Dedicated History tab with station-by-station GPS/Cell/Manual crossing logs and 1-tap **"Track This Train Again"**.
-          - **Upgraded Ongoing Notification & Onboarding**: Live journey progress bar, deep-link tap into `LiveRideScreen`, **"Reached `<next>`"** action, and first-run onboarding with OEM battery shortcut.
+          - **Original Black & White Monochrome Design System (`DESIGN.md`)**: Matte **Obsidian** default theme (`#090B0E`), stark **White** daylight mode (`#F7F7F5`), true **OLED** (`#000000`), and **System** — crisp `1dp` hairlines, tabular numerals (`tnum`), and zero visual clutter.
+          - **100% Offline 2D Vector Cartography Base**:
+            - **Home**: Interactive 2D monochrome India Rail Vector Map with coastline, ridge contours, trunk corridors with gliding monochrome pulses, zoom/pan, dynamic `km` scale bar, and tappable junctions.
+            - **Live Ride (`Timeline` | `2D Vector Map`)**: Full offline 2D route polyline over India's vector outline, collision-avoided station capsules, dashed GPS accuracy circle, precision dual-ring radar reticle, dynamic scale bar, and North needle.
+          - **60fps Monochrome Wireframe Train Schematic**: Architectural CAD side-profile locomotive & coaches with rotating spoked wheels, articulated diamond pantograph, overhead masts, and scrolling millimeter ruler synced to live GPS speed (`km/h`).
+          - **Station Wake-Up Alarms & Smart Search**: Distance (`5/10/20 km`) and ETA (`10/15/30 min`) arrival alerts, instant **From → To** station search, favorites, `Day N` stop timelines, **1-tap Nearest Station (GPS)**, and Ride History crossing logs.
           - **Optional Supabase Backend (`backend/supabase/`)**: Postgres + strict Row Level Security (RLS) + `db-packs` Storage + `railtrace-api` Edge Function. Survey sharing is **OFF by default**; OTA `rail.db` updates are SHA-256 verified.
 
           ---
@@ -139,7 +138,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          TITLE="RailTrace ${TAG} — MySkap Editorial UI, 360° 3D Globe & Supabase"
+          TITLE="RailTrace ${TAG} — Monochrome 2D Offline Vector Instrument"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "$TITLE" --notes-file release-notes.md --latest
             gh release upload "$TAG" app/build/outputs/apk/release/app-release.apk SHA256SUMS.txt --clobber

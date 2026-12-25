@@ -11,10 +11,10 @@ import androidx.compose.ui.unit.dp
 import com.railtrace.app.data.ThemeMode
 
 private val RailShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(26.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )
 
 object RailTheme {
@@ -26,15 +26,15 @@ object RailTheme {
 
 @Composable
 fun RailTraceTheme(
-    themeMode: ThemeMode = ThemeMode.PAPER,
+    themeMode: ThemeMode = ThemeMode.DARK,
     content: @Composable () -> Unit,
 ) {
     val systemDark = isSystemInDarkTheme()
     val railColors = when (themeMode) {
-        ThemeMode.PAPER -> MySkapPaperColors
-        ThemeMode.DARK -> MidnightNavyColors
-        ThemeMode.AMOLED -> AmoledInkColors
-        ThemeMode.SYSTEM -> if (systemDark) MidnightNavyColors else MySkapPaperColors
+        ThemeMode.DARK -> ObsidianMonoColors
+        ThemeMode.PAPER -> WhiteMonoColors
+        ThemeMode.AMOLED -> OledMonoColors
+        ThemeMode.SYSTEM -> if (systemDark) ObsidianMonoColors else WhiteMonoColors
     }
     CompositionLocalProvider(LocalRailColors provides railColors) {
         MaterialTheme(

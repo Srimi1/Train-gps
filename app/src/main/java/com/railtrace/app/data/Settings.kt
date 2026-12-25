@@ -4,17 +4,17 @@ import android.content.Context
 import com.railtrace.app.BuildConfig
 import java.util.UUID
 
-/** User-selectable Material 3 themes built on the MySkap Paper & Cobalt gamut. */
+/** User-selectable Material 3 monochrome themes (Obsidian Dark default, White Daylight, True OLED, System). */
 enum class ThemeMode(val label: String) {
-    PAPER("Paper"),
-    DARK("Navy"),
-    AMOLED("AMOLED"),
+    DARK("Obsidian"),
+    PAPER("White"),
+    AMOLED("OLED"),
     SYSTEM("System"),
     ;
 
     companion object {
         fun fromStored(value: String?): ThemeMode =
-            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: PAPER
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: DARK
     }
 }
 

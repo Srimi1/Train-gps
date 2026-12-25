@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
@@ -79,7 +78,6 @@ import kotlin.math.min
 private data class ProjectedStop(
     val stopIdx: Int,
     val stop: RouteStop,
-    /** Normalized [0..1] X and Y coordinates in map bounding-box space (Y increases downward). */
     val nx: Float,
     val ny: Float,
     val xKm: Double,
@@ -153,9 +151,11 @@ private fun buildProjection(route: TrainRoute): RouteProjection? {
 }
 
 /**
- * 100% Offline interactive Compose Canvas route map rendered directly from `rail.db` coordinates.
- * Supports pinch-to-zoom, pan, reset bounds, clickable station pins with smart collision-avoided
- * labels, completed vs remaining polyline, and a pulsing live train beacon + GPS accuracy ring.
+ * Flagship 100% Offline 2D Monochrome Architectural Vector Route Map.
+ *
+ * Renders the train's live route directly from `rail.db` over India's 2D vector coastline,
+ * hairline coordinate graticule, dynamic kilometer scale bar, North needle, collision-avoided
+ * station capsules, and a precision monochrome radar reticle + GPS accuracy ring.
  */
 @Composable
 fun OfflineRouteMapCanvas(
@@ -175,7 +175,7 @@ fun OfflineRouteMapCanvas(
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(colors.surface1),
+                .background(colors.mapBg),
             contentAlignment = Alignment.Center,
         ) {
             EmptyHint("This route has too few geocoded stations to draw an offline map.")
@@ -192,7 +192,7 @@ fun OfflineRouteMapCanvas(
         t.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Restart),
+            animationSpec = infiniteRepeatable(tween(1800, easing = RailEaseOut), RepeatMode.Restart),
             label = "mapBeaconFrac",
         ).value
     } else 0.35f
@@ -202,14 +202,13 @@ fun OfflineRouteMapCanvas(
     val nextIdx = snapshot?.nextStopIdx
     val delayMin = snapshot?.delayMin ?: 0
 
-    // Store latest screen coordinates of stops for tap hit-testing
     val screenStops = remember { HashMap<Int, Offset>() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (colors.isDark) Color(0xFF0D141D) else Color(0xFFEEF3F8)),
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.mapBg),
     ) {
         Canvas(
             modifier = Modifier
@@ -217,7 +216,7 @@ fun OfflineRouteMapCanvas(
                 .pointerInput(route.trainNo) {
                     detectTransformGestures { centroid, panChange, zoomChange, _ ->
                         val oldZoom = zoom
-                        val newZoom = (oldZoom * zoomChange).coerceIn(0.85f, 12f)
+                        val newZoom = (oldZoom * zoomChange).coerceIn(0.45f, 12f)
                         val zoomFactor = newZoom / oldZoom
                         val center = Offset(size.width / 2f, size.height / 2f)
                         val relCentroid = centroid - center
@@ -228,7 +227,7 @@ fun OfflineRouteMapCanvas(
                 .pointerInput(route.trainNo) {
                     detectTapGestures { tap ->
                         var bestIdx: Int? = null
-                        var bestDist = 42f
+                        var bestDist = 44f
                         for ((idx, pos) in screenStops) {
                             val d = hypot(tap.x - pos.x, tap.y - pos.y)
                             if (d < bestDist) {
@@ -256,8 +255,13 @@ fun OfflineRouteMapCanvas(
                 )
             }
 
-            // 1. Subtle topographic coordinate grid
-            val gridStep = 48.dp.toPx()
+            fun latLngToScreen(lat: Double, lng: Double): Offset {
+                val (nx, ny) = projection.projectLatLng(lat, lng)
+                return toScreen(nx, ny)
+            }
+
+            // 1. Hairline topographic coordinate grid
+            val gridStep = 44.dp.toPx()
             var gx = (pan.x % gridStep + gridStep) % gridStep
             while (gx < size.width) {
                 drawLine(colors.mapGrid, Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
@@ -267,6 +271,36 @@ fun OfflineRouteMapCanvas(
             while (gy < size.height) {
                 drawLine(colors.mapGrid, Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
                 gy += gridStep
+            }
+
+            // 2. India 2D vector landmass & coastline backdrop (gives instant geographic orientation!)
+            val indiaPath = Path()
+            IndiaVectorGeo.indiaOutline.forEachIndexed { idx, pt ->
+                val o = latLngToScreen(pt.lat, pt.lng)
+                if (idx == 0) indiaPath.moveTo(o.x, o.y) else indiaPath.lineTo(o.x, o.y)
+            }
+            indiaPath.close()
+            drawPath(indiaPath, color = colors.mapLand.copy(alpha = 0.72f))
+            drawPath(
+                indiaPath,
+                color = colors.mapStroke.copy(alpha = 0.65f),
+                style = Stroke(width = 1.1.dp.toPx(), join = StrokeJoin.Round),
+            )
+
+            for (contour in IndiaVectorGeo.interiorContours) {
+                val cp = Path()
+                contour.forEachIndexed { idx, pt ->
+                    val o = latLngToScreen(pt.lat, pt.lng)
+                    if (idx == 0) cp.moveTo(o.x, o.y) else cp.lineTo(o.x, o.y)
+                }
+                drawPath(
+                    cp,
+                    color = colors.mapStroke.copy(alpha = 0.25f),
+                    style = Stroke(
+                        width = 0.8.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+                    ),
+                )
             }
 
             val pts = projection.points
@@ -296,7 +330,7 @@ fun OfflineRouteMapCanvas(
                 }
             }
 
-            // 2. Remaining polyline (dashed slate/blue)
+            // 3. Remaining route polyline (crisp monochrome dashed vector track)
             val remainingPath = Path().apply {
                 moveTo(trainScreen.x, trainScreen.y)
                 for (i in (splitSegIdx + 1) until mapped.size) {
@@ -306,16 +340,16 @@ fun OfflineRouteMapCanvas(
             }
             drawPath(
                 path = remainingPath,
-                color = colors.muted.copy(alpha = if (colors.isDark) 0.55f else 0.7f),
+                color = colors.muted.copy(alpha = 0.65f),
                 style = Stroke(
-                    width = 3.5.dp.toPx(),
+                    width = 2.6.dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
                 ),
             )
 
-            // 3. Completed polyline (solid vibrant green/amber)
+            // 4. Completed route polyline (stark architectural trace with subtle emerald telemetry core)
             val completedPath = Path().apply {
                 moveTo(mapped.first().second.x, mapped.first().second.y)
                 for (i in 1..splitSegIdx) {
@@ -328,17 +362,17 @@ fun OfflineRouteMapCanvas(
             }
             drawPath(
                 path = completedPath,
-                color = colors.green.copy(alpha = 0.28f),
-                style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                color = colors.green.copy(alpha = 0.22f),
+                style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
             drawPath(
                 path = completedPath,
                 color = colors.green,
-                style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
-            // 4. Station pins
-            val basePinRadius = 4.5.dp.toPx()
+            // 5. Minimalist architectural station nodes
+            val basePinRadius = 4.dp.toPx()
             for ((p, pos) in mapped) {
                 val isPassed = p.stopIdx <= curIdx && (snapshot?.lastFixAt != null || p.stopIdx <= route.stops.indexOfFirst { it.distanceKm >= progressKm }.coerceAtLeast(0))
                 val isNext = p.stopIdx == nextIdx
@@ -347,56 +381,70 @@ fun OfflineRouteMapCanvas(
                 val isEndpoint = p.stopIdx == 0 || p.stopIdx == route.stops.lastIndex
 
                 val pinR = when {
-                    isInspected || isNext || isAlarm -> 7.dp.toPx()
-                    isEndpoint -> 6.dp.toPx()
+                    isInspected || isNext || isAlarm -> 6.dp.toPx()
+                    isEndpoint -> 5.2.dp.toPx()
                     else -> basePinRadius
                 }
                 val pinFill = when {
                     isAlarm -> colors.red
-                    isNext -> colors.amber
+                    isNext -> colors.onBg
                     isPassed -> colors.green
-                    else -> colors.surface1
+                    else -> colors.mapBg
                 }
                 val pinStroke = when {
-                    isInspected -> colors.amber
+                    isInspected -> colors.onBg
                     isAlarm -> colors.red
-                    isNext -> colors.amber
+                    isNext -> colors.onBg
                     isPassed -> colors.green
                     else -> colors.muted
                 }
                 drawCircle(color = pinFill, radius = pinR, center = pos)
-                drawCircle(color = pinStroke, radius = pinR, center = pos, style = Stroke(width = 2.dp.toPx()))
+                drawCircle(color = pinStroke, radius = pinR, center = pos, style = Stroke(width = 1.6.dp.toPx()))
+                if (isNext) {
+                    drawCircle(color = colors.bg, radius = 2.dp.toPx(), center = pos)
+                }
             }
 
-            // 5. Optional GPS accuracy ring around live GPS coordinates when GPS is fresh
+            // 6. GPS accuracy circle around raw GPS coordinates when GPS lock is fresh
             val gpsLat = snapshot?.lastGpsLat
             val gpsLng = snapshot?.lastGpsLng
             val gpsAccM = snapshot?.lastGpsAccuracy
             if (snapshot?.source == FixSource.GPS && gpsLat != null && gpsLng != null && gpsAccM != null) {
-                val (gnx, gny) = projection.projectLatLng(gpsLat, gpsLng)
-                val gpsPos = toScreen(gnx, gny)
+                val gpsPos = latLngToScreen(gpsLat, gpsLng)
                 val pxPerKm = (usable * zoom) / projection.spanKm.toFloat()
-                val ringPx = ((gpsAccM / 1000f) * pxPerKm).coerceIn(14.dp.toPx(), 56.dp.toPx())
-                drawCircle(color = colors.blue.copy(alpha = 0.14f), radius = ringPx, center = gpsPos)
+                val ringPx = ((gpsAccM / 1000f) * pxPerKm).coerceIn(14.dp.toPx(), 54.dp.toPx())
+                drawCircle(color = colors.onBg.copy(alpha = 0.08f), radius = ringPx, center = gpsPos)
                 drawCircle(
-                    color = colors.blue.copy(alpha = 0.5f),
+                    color = colors.onBg.copy(alpha = 0.38f),
                     radius = ringPx,
                     center = gpsPos,
-                    style = Stroke(width = 1.5.dp.toPx()),
+                    style = Stroke(
+                        width = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 5f), 0f),
+                    ),
                 )
             }
 
-            // 6. Pulsing Live Train Beacon
-            val haloR = (12.dp.toPx() + 18.dp.toPx() * pulseFrac)
+            // 7. Precision Monochrome Dual-Ring Radar Reticle for Live Train Position
+            val haloR = 11.dp.toPx() + 20.dp.toPx() * pulseFrac
             drawCircle(
-                color = colors.amber.copy(alpha = (1f - pulseFrac) * 0.45f),
+                color = colors.onBg.copy(alpha = (1f - pulseFrac) * 0.55f),
                 radius = haloR,
                 center = trainScreen,
+                style = Stroke(width = 1.2.dp.toPx()),
             )
-            drawCircle(color = colors.amber, radius = 9.dp.toPx(), center = trainScreen)
-            drawCircle(color = colors.onAmber, radius = 3.5.dp.toPx(), center = trainScreen)
+            // Hairline crosshair ticks
+            val tickInner = 10.dp.toPx()
+            val tickOuter = 14.dp.toPx()
+            drawLine(colors.onBg.copy(alpha = 0.65f), Offset(trainScreen.x - tickOuter, trainScreen.y), Offset(trainScreen.x - tickInner, trainScreen.y), strokeWidth = 1.dp.toPx())
+            drawLine(colors.onBg.copy(alpha = 0.65f), Offset(trainScreen.x + tickInner, trainScreen.y), Offset(trainScreen.x + tickOuter, trainScreen.y), strokeWidth = 1.dp.toPx())
+            drawLine(colors.onBg.copy(alpha = 0.65f), Offset(trainScreen.x, trainScreen.y - tickOuter), Offset(trainScreen.x, trainScreen.y - tickInner), strokeWidth = 1.dp.toPx())
+            drawLine(colors.onBg.copy(alpha = 0.65f), Offset(trainScreen.x, trainScreen.y + tickInner), Offset(trainScreen.x, trainScreen.y + tickOuter), strokeWidth = 1.dp.toPx())
 
-            // 7. Collision-avoided station code labels (priority order: inspected, next, alarm, endpoints, others)
+            drawCircle(color = colors.onBg, radius = 7.5.dp.toPx(), center = trainScreen)
+            drawCircle(color = colors.bg, radius = 3.dp.toPx(), center = trainScreen)
+
+            // 8. Collision-avoided crisp monochrome station capsules
             val prioritized = mapped.sortedBy { (p, _) ->
                 when {
                     p.stopIdx == inspectedStopIdx -> 0
@@ -408,16 +456,13 @@ fun OfflineRouteMapCanvas(
                 }
             }
             val occupied = ArrayList<Rect>()
-            // Reserve beacon rect so labels don't overlap the live train dot
-            occupied.add(Rect(trainScreen.x - 18f, trainScreen.y - 18f, trainScreen.x + 18f, trainScreen.y + 18f))
+            occupied.add(Rect(trainScreen.x - 20f, trainScreen.y - 20f, trainScreen.x + 20f, trainScreen.y + 20f))
 
             val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                textSize = 11.dp.toPx()
+                textSize = 10.5.dp.toPx()
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             }
-            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-            }
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = 1.dp.toPx()
@@ -435,18 +480,8 @@ fun OfflineRouteMapCanvas(
                 val boxW = tw + padH * 2
                 val boxH = th + padV * 2
 
-                val candidateRight = Rect(
-                    pos.x + labelOffsetX,
-                    pos.y - boxH / 2f,
-                    pos.x + labelOffsetX + boxW,
-                    pos.y + boxH / 2f,
-                )
-                val candidateLeft = Rect(
-                    pos.x - labelOffsetX - boxW,
-                    pos.y - boxH / 2f,
-                    pos.x - labelOffsetX,
-                    pos.y + boxH / 2f,
-                )
+                val candidateRight = Rect(pos.x + labelOffsetX, pos.y - boxH / 2f, pos.x + labelOffsetX + boxW, pos.y + boxH / 2f)
+                val candidateLeft = Rect(pos.x - labelOffsetX - boxW, pos.y - boxH / 2f, pos.x - labelOffsetX, pos.y + boxH / 2f)
                 val chosen = when {
                     occupied.none { it.overlaps(candidateRight) } -> candidateRight
                     occupied.none { it.overlaps(candidateLeft) } -> candidateLeft
@@ -456,30 +491,67 @@ fun OfflineRouteMapCanvas(
                 occupied.add(chosen.inflate(4f))
 
                 bgPaint.color = when {
-                    p.stopIdx == nextIdx -> colors.amber.toArgb()
+                    p.stopIdx == nextIdx -> colors.onBg.toArgb()
                     p.stopIdx == wakeUpAlarm?.stopIdx -> colors.red.toArgb()
-                    else -> colors.surface1.copy(alpha = 0.92f).toArgb()
+                    else -> colors.surface1.copy(alpha = 0.94f).toArgb()
                 }
                 borderPaint.color = when {
-                    p.stopIdx == nextIdx -> colors.amber.toArgb()
+                    p.stopIdx == nextIdx -> colors.onBg.toArgb()
                     p.stopIdx == wakeUpAlarm?.stopIdx -> colors.red.toArgb()
                     else -> colors.outline.toArgb()
                 }
                 textPaint.color = when {
-                    p.stopIdx == nextIdx -> colors.onAmber.toArgb()
+                    p.stopIdx == nextIdx -> colors.bg.toArgb()
                     p.stopIdx == wakeUpAlarm?.stopIdx -> Color.White.toArgb()
                     else -> colors.onBg.toArgb()
                 }
 
                 val nc = drawContext.canvas.nativeCanvas
-                val radius = 6.dp.toPx()
+                val radius = 5.dp.toPx()
                 nc.drawRoundRect(chosen.left, chosen.top, chosen.right, chosen.bottom, radius, radius, bgPaint)
                 nc.drawRoundRect(chosen.left, chosen.top, chosen.right, chosen.bottom, radius, radius, borderPaint)
                 nc.drawText(label, chosen.left + padH, chosen.bottom - padV - 1.5.dp.toPx(), textPaint)
             }
+
+            // 9. Dynamic Kilometer Scale Bar & Minimalist North Compass (bottom-left)
+            val pxPerKm = (usable * zoom) / projection.spanKm.toFloat()
+            val niceKm = listOf(5, 10, 25, 50, 100, 250, 500).firstOrNull { it * pxPerKm >= 50.dp.toPx() } ?: 250
+            val barPx = (niceKm * pxPerKm).coerceAtMost(size.width * 0.30f)
+            val sX = 14.dp.toPx()
+            val sY = size.height - 16.dp.toPx()
+            val tickH = 4.dp.toPx()
+            drawLine(colors.muted, Offset(sX, sY), Offset(sX + barPx, sY), strokeWidth = 1.4.dp.toPx())
+            drawLine(colors.muted, Offset(sX, sY - tickH), Offset(sX, sY + tickH), strokeWidth = 1.4.dp.toPx())
+            drawLine(colors.muted, Offset(sX + barPx, sY - tickH), Offset(sX + barPx, sY + tickH), strokeWidth = 1.4.dp.toPx())
+
+            val scalePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = 9.dp.toPx()
+                typeface = Typeface.MONOSPACE
+                color = colors.muted.toArgb()
+            }
+            drawContext.canvas.nativeCanvas.drawText("$niceKm km", sX, sY - 6.dp.toPx(), scalePaint)
+
+            // Minimalist North needle beside scale bar
+            val nCx = sX + barPx + 20.dp.toPx()
+            val nCy = sY - 2.dp.toPx()
+            drawCircle(colors.outline, radius = 9.dp.toPx(), center = Offset(nCx, nCy), style = Stroke(width = 1.dp.toPx()))
+            val northTri = Path().apply {
+                moveTo(nCx, nCy - 6.dp.toPx())
+                lineTo(nCx - 2.5.dp.toPx(), nCy + 1.dp.toPx())
+                lineTo(nCx + 2.5.dp.toPx(), nCy + 1.dp.toPx())
+                close()
+            }
+            drawPath(northTri, color = colors.onBg)
+            val southTri = Path().apply {
+                moveTo(nCx, nCy + 6.dp.toPx())
+                lineTo(nCx - 2.5.dp.toPx(), nCy + 1.dp.toPx())
+                lineTo(nCx + 2.5.dp.toPx(), nCy + 1.dp.toPx())
+                close()
+            }
+            drawPath(southTri, color = colors.muted.copy(alpha = 0.5f))
         }
 
-        // Top-left 100% Offline badge
+        // Top-left 100% Offline Vector badge
         Surface(
             modifier = Modifier
                 .align(Alignment.TopStart)
@@ -488,12 +560,18 @@ fun OfflineRouteMapCanvas(
             color = colors.surface1.copy(alpha = 0.92f),
             border = BorderStroke(1.dp, colors.outline),
         ) {
-            Text(
-                "100% OFFLINE VECTOR MAP",
+            Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.muted,
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                PulsingDot(color = colors.green, size = 6.dp, pulsing = animatePulse)
+                Text(
+                    "100% OFFLINE 2D VECTOR",
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = colors.onBg,
+                )
+            }
         }
 
         // Floating Zoom / Reset Controls on Top-Right (48dp touch targets)
@@ -511,7 +589,7 @@ fun OfflineRouteMapCanvas(
             MapControlButton(
                 icon = Icons.Rounded.Remove,
                 contentDescription = "Zoom out",
-                onClick = { zoom = (zoom / 1.45f).coerceAtLeast(0.85f) },
+                onClick = { zoom = (zoom / 1.45f).coerceAtLeast(0.45f) },
             )
             MapControlButton(
                 icon = Icons.Rounded.CenterFocusStrong,
@@ -532,10 +610,9 @@ fun OfflineRouteMapCanvas(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .padding(12.dp),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = colors.surface1.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
-                shadowElevation = 6.dp,
+                border = BorderStroke(1.dp, colors.inkBorder),
             ) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -570,7 +647,8 @@ fun OfflineRouteMapCanvas(
                                 onSelectStopAction(tappedIdx)
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, colors.outline),
                         ) {
                             Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -591,10 +669,9 @@ private fun MapControlButton(
 ) {
     val colors = RailTheme.colors
     Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = colors.surface1.copy(alpha = 0.94f),
+        shape = RoundedCornerShape(12.dp),
+        color = colors.surface1.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, colors.outline),
-        shadowElevation = 3.dp,
     ) {
         IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
             Icon(icon, contentDescription = contentDescription, tint = colors.onBg)

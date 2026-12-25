@@ -49,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,14 +63,12 @@ import com.railtrace.app.tracking.TrackingController
 import com.railtrace.app.ui.AppViewModel
 import com.railtrace.app.ui.Fmt
 import com.railtrace.app.ui.HomeState
-import com.railtrace.app.ui.components.AnimatedExpressTrainBanner
-import com.railtrace.app.ui.components.EditorialHeroHeadline
-import com.railtrace.app.ui.components.EditorialOffsetCard
-import com.railtrace.app.ui.components.Interactive360Globe
-import com.railtrace.app.ui.components.MySkapBrandMark
-import com.railtrace.app.ui.components.NavyGradientBand
+import com.railtrace.app.ui.components.IndiaVectorNetworkMap
+import com.railtrace.app.ui.components.InstrumentCard
+import com.railtrace.app.ui.components.MonochromeTrainSchematic
 import com.railtrace.app.ui.components.Panel
 import com.railtrace.app.ui.components.Pill
+import com.railtrace.app.ui.components.RailTraceMark
 import com.railtrace.app.ui.components.SectionTitle
 import com.railtrace.app.ui.components.StatusPill
 import com.railtrace.app.ui.components.TrainNumberBadge
@@ -100,91 +97,99 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // MySkap-inspired Editorial Brand Header
+        // Minimal Monochrome Brand Header
         item {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                MySkapBrandMark(size = 38.dp)
+                RailTraceMark(size = 38.dp, livePulse = true)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         "RailTrace",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = colors.onBg,
                     )
                     Text(
-                        "Offline Indian Railways · GPS + Cell",
+                        "Offline Indian Railways · 2D Vector",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                     )
                 }
-                Pill("v${BuildConfig.VERSION_NAME}", colors.amber)
+                Surface(
+                    shape = CircleShape,
+                    color = colors.surface1,
+                    border = BorderStroke(1.dp, colors.outline),
+                ) {
+                    Text(
+                        "v${BuildConfig.VERSION_NAME}",
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = colors.muted,
+                    )
+                }
             }
         }
 
-        // Active Ride Deep-Navy Hero OR MySkap Editorial Hero + 360° Interactive India Globe
+        // Active Ride Monochrome Instrument Hero OR 2D Offline Vector Base
         if (ride != null) {
             item { ActiveRideHeroCard(ride, snap, onOpenLive) }
             item { SearchTriggerBar(onClick = { onFindTrain(null) }) }
         } else {
+            item { SearchTriggerBar(onClick = { onFindTrain(null) }) }
+
+            // Flagship 100% Offline 2D Monochrome India Rail Vector Map
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EditorialHeroHeadline(
-                        topLine = "Know where your",
-                        accentItalicLine = "train is live.",
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = colors.mapBg,
+                    border = BorderStroke(1.dp, colors.outline),
+                ) {
+                    IndiaVectorNetworkMap(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(276.dp),
+                        onSelectHub = { code -> onFindTrain(code) },
                     )
-                    Text(
-                        "Follow any Indian Railways train offline using GPS and 1.67M cell towers — zero internet, zero login, zero ads.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.muted,
-                    )
-                    SearchTriggerBar(onClick = { onFindTrain(null) })
                 }
             }
 
-            // Interactive 360° Spinning 3D Globe with animated India Rail Corridors
+            // Minimalist 2D Architectural Wireframe Train Schematic Card
             item {
-                Interactive360Globe(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(252.dp),
-                    initialZoom = 1.68f,
-                    autoRotateDefault = true,
-                    showControls = true,
-                )
-            }
-
-            // Live 60fps Animated Express Train Scene
-            item {
-                EditorialOffsetCard(contentPadding = 10.dp, cornerRadius = 18.dp, onClick = { onFindTrain(null) }) {
-                    AnimatedExpressTrainBanner(height = 82.dp)
-                    Spacer(Modifier.height(8.dp))
+                InstrumentCard(contentPadding = 12.dp, cornerRadius = 16.dp, onClick = { onFindTrain(null) }) {
+                    MonochromeTrainSchematic(
+                        height = 76.dp,
+                        speedKmh = null,
+                        stopped = false,
+                        showSpeedBadge = true,
+                    )
+                    Spacer(Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp),
+                            .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Ready to board?",
+                                "Track any train completely offline",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.onBg,
                             )
                             Text(
-                                "Search by train number or station-to-station corridor",
+                                "GPS + 1.67M cell towers · Zero internet · Zero ads",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.muted,
                             )
                         }
                         Surface(
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(10.dp),
                             color = colors.amber,
                         ) {
                             Icon(
@@ -203,7 +208,7 @@ fun HomeScreen(
         if (home.favorites.isNotEmpty()) {
             item { SectionTitle("Favorite trains") }
             item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(home.favorites, key = { it.trainNo }) { train ->
                         FavoriteTrainChip(train = train, onClick = { onOpenTrain(train.trainNo) })
                     }
@@ -264,7 +269,7 @@ fun HomeScreen(
                             onClick = onOpenHistory,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
-                            Text("See all", style = MaterialTheme.typography.labelMedium, color = colors.amber)
+                            Text("See all", style = MaterialTheme.typography.labelMedium, color = colors.onBg)
                         }
                     },
                 )
@@ -287,6 +292,7 @@ private fun ActiveRideHeroCard(
     snap: RideSnapshot?,
     onOpenLive: () -> Unit,
 ) {
+    val colors = RailTheme.colors
     val nextStop = snap?.nextStopIdx?.let { ride.route.stops.getOrNull(it) }
     val rawFrac = if (ride.route.totalKm > 0.0 && snap != null) {
         (snap.progressKm / ride.route.totalKm).coerceIn(0.0, 1.0).toFloat()
@@ -299,29 +305,20 @@ private fun ActiveRideHeroCard(
     val remKm = if (nextStop != null) (nextStop.distanceKm - snap.progressKm).coerceAtLeast(0.0) else null
     val countdown = RideText.countdownText(snap?.nextEtaAt, snap?.now ?: System.currentTimeMillis())
 
-    val paperInk = Color(0xFFFFFDF7)
-    val skyMuted = Color(0xFFBCE4FF)
-    val goldAccent = Color(0xFFFFCC54)
-
-    NavyGradientBand(contentPadding = 16.dp, cornerRadius = 20.dp, onClick = onOpenLive) {
+    InstrumentCard(
+        containerColor = colors.surface1,
+        borderColor = colors.inkBorder,
+        contentPadding = 16.dp,
+        cornerRadius = 16.dp,
+        onClick = onOpenLive,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = Color(0xFF145CFF),
-                border = BorderStroke(1.dp, Color(0xFF8ED3FF).copy(alpha = 0.6f)),
-            ) {
-                Text(
-                    ride.trainNo,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = paperInk,
-                )
-            }
+            TrainNumberBadge(ride.trainNo)
             Spacer(Modifier.width(8.dp))
             Text(
                 ride.route.name,
                 style = MaterialTheme.typography.titleMedium,
-                color = paperInk,
+                color = colors.onBg,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -332,15 +329,15 @@ private fun ActiveRideHeroCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Live speed-reactive animated train inside the Deep Navy Hero Card
-        AnimatedExpressTrainBanner(
+        MonochromeTrainSchematic(
             height = 68.dp,
             speedKmh = snap?.speedKmh,
             stopped = snap?.arrived == true,
+            showSpeedBadge = true,
         )
 
         Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.16f))
+        HorizontalDivider(color = colors.outline)
         Spacer(Modifier.height(10.dp))
 
         Row(verticalAlignment = Alignment.Bottom) {
@@ -348,7 +345,7 @@ private fun ActiveRideHeroCard(
                 Text(
                     if (snap?.arrived == true) "ARRIVED" else "NEXT STOP",
                     style = MaterialTheme.typography.labelSmall,
-                    color = skyMuted,
+                    color = colors.muted,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -358,24 +355,18 @@ private fun ActiveRideHeroCard(
                         nextStop?.let { "${it.name} (${it.code})" } ?: "Acquiring route position…"
                     },
                     style = MaterialTheme.typography.titleLarge,
-                    color = paperInk,
+                    color = colors.onBg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
-                val delayOnNavy = when {
-                    snap?.delayMin == null -> skyMuted
-                    snap.delayMin >= 3 -> Color(0xFFFF8A8A)
-                    snap.delayMin <= -3 -> Color(0xFF8ED3FF)
-                    else -> Color(0xFF6EE7B7)
-                }
                 Text(
                     buildString {
                         append(RideText.delayPhrase(snap?.delayMin))
                         if (remKm != null && snap?.arrived != true) append(" · ${Fmt.km(remKm)} left")
                     },
                     style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = delayOnNavy,
+                    color = delayColor(snap?.delayMin),
                 )
             }
             if (snap != null && !snap.arrived && nextStop != null) {
@@ -384,13 +375,13 @@ private fun ActiveRideHeroCard(
                     Text(
                         RideText.etaClock(snap.nextEtaAt),
                         style = MaterialTheme.typography.headlineMedium.tabular(),
-                        color = goldAccent,
+                        color = colors.onBg,
                     )
                     if (countdown != null) {
                         Text(
                             countdown,
                             style = MaterialTheme.typography.labelSmall.tabular(),
-                            color = skyMuted,
+                            color = colors.muted,
                         )
                     }
                 }
@@ -402,10 +393,10 @@ private fun ActiveRideHeroCard(
             progress = { animFrac },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = goldAccent,
-            trackColor = Color.White.copy(alpha = 0.2f),
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp)),
+            color = colors.onBg,
+            trackColor = colors.surface3,
         )
 
         Spacer(Modifier.height(10.dp))
@@ -416,18 +407,19 @@ private fun ActiveRideHeroCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
+                color = colors.surface2,
+                border = BorderStroke(1.dp, colors.outline),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = Color(0xFF6EE7B7), modifier = Modifier.size(13.dp))
+                    Icon(Icons.Rounded.GpsFixed, contentDescription = null, tint = colors.green, modifier = Modifier.size(13.dp))
                     Text(
                         RideText.sourceChip(snap),
                         style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = paperInk,
+                        color = colors.onBg,
                     )
                 }
             }
@@ -435,15 +427,16 @@ private fun ActiveRideHeroCard(
             if (speedText != null) {
                 Surface(
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = colors.surface2,
+                    border = BorderStroke(1.dp, colors.outline),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = goldAccent, modifier = Modifier.size(13.dp))
-                        Text(speedText, style = MaterialTheme.typography.labelSmall.tabular(), color = goldAccent)
+                        Icon(Icons.Rounded.Speed, contentDescription = null, tint = colors.onBg, modifier = Modifier.size(13.dp))
+                        Text(speedText, style = MaterialTheme.typography.labelSmall.tabular(), color = colors.onBg)
                     }
                 }
             }
@@ -451,7 +444,7 @@ private fun ActiveRideHeroCard(
             Text(
                 "${(animFrac * 100).toInt()}%",
                 style = MaterialTheme.typography.labelMedium.tabular(),
-                color = skyMuted,
+                color = colors.muted,
             )
         }
 
@@ -460,14 +453,14 @@ private fun ActiveRideHeroCard(
             onClick = onOpenLive,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp),
-            shape = RoundedCornerShape(14.dp),
+                .height(48.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = paperInk,
-                contentColor = Color(0xFF0D347F),
+                containerColor = colors.amber,
+                contentColor = colors.onAmber,
             ),
         ) {
-            Text("Open Live Track & 360° Globe", style = MaterialTheme.typography.labelLarge)
+            Text("Open Live Track & 2D Map", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.width(8.dp))
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
         }
@@ -477,21 +470,22 @@ private fun ActiveRideHeroCard(
 @Composable
 private fun SearchTriggerBar(onClick: () -> Unit) {
     val colors = RailTheme.colors
-    EditorialOffsetCard(
+    InstrumentCard(
         containerColor = colors.surface1,
-        contentPadding = 14.dp,
-        cornerRadius = 16.dp,
+        borderColor = colors.outline,
+        contentPadding = 13.dp,
+        cornerRadius = 14.dp,
         onClick = onClick,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(colors.amberContainer),
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(colors.surface2),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.amber, modifier = Modifier.size(19.dp))
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.onBg, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(12.dp))
             Text(
@@ -502,7 +496,7 @@ private fun SearchTriggerBar(onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.onBg)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.muted)
         }
     }
 }
@@ -512,11 +506,11 @@ private fun FavoriteTrainChip(train: TrainSummary, onClick: () -> Unit) {
     val colors = RailTheme.colors
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = colors.surface1,
-        border = BorderStroke(1.2.dp, if (colors.isDark) colors.outline else colors.inkBorder.copy(alpha = 0.75f)),
+        border = BorderStroke(1.dp, colors.outline),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -525,20 +519,20 @@ private fun FavoriteTrainChip(train: TrainSummary, onClick: () -> Unit) {
             Icon(
                 Icons.Rounded.Star,
                 contentDescription = null,
-                tint = colors.gold,
-                modifier = Modifier.size(16.dp),
+                tint = colors.onBg,
+                modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(
                     train.trainNo,
                     style = MaterialTheme.typography.labelLarge.tabular(),
-                    color = colors.amber,
+                    color = colors.onBg,
                 )
                 Text(
                     train.name,
                     style = MaterialTheme.typography.bodySmall,
-                    color = colors.onBg,
+                    color = colors.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -550,7 +544,7 @@ private fun FavoriteTrainChip(train: TrainSummary, onClick: () -> Unit) {
 @Composable
 private fun RecentRideCard(record: RideRecord, onClick: () -> Unit) {
     val colors = RailTheme.colors
-    Panel(contentPadding = 14.dp, cornerRadius = 16.dp, onClick = onClick) {
+    Panel(contentPadding = 14.dp, cornerRadius = 14.dp, onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -591,9 +585,9 @@ private fun RecentRideCard(record: RideRecord, onClick: () -> Unit) {
 @Composable
 private fun OfflineReadinessFooter(home: HomeState, onOpenSettings: () -> Unit) {
     val colors = RailTheme.colors
-    Panel(contentPadding = 14.dp, cornerRadius = 16.dp, onClick = onOpenSettings) {
+    Panel(contentPadding = 14.dp, cornerRadius = 14.dp, onClick = onOpenSettings) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Storage, contentDescription = null, tint = colors.amber, modifier = Modifier.size(20.dp))
+            Icon(Icons.Rounded.Storage, contentDescription = null, tint = colors.onBg, modifier = Modifier.size(19.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
