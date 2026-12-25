@@ -7,12 +7,13 @@
  *   GET  /v1/packs/latest      Latest published offline rail.db pack metadata (404 when none)
  *   GET  /v1/stats             Aggregate community counters (samples, devices, towers, pack)
  *
- * Admin endpoints (Authorization: Bearer <ADMIN_TOKEN or SUPABASE_SERVICE_ROLE_KEY>):
+ * Admin endpoints (Authorization: Bearer <ADMIN_TOKEN>):
  *   GET    /v1/admin/samples   Paginated raw sample export for tools/aggregate_surveys.py
  *   POST   /v1/packs           Publish / update a database pack
  *   DELETE /v1/packs/:version  Unpublish a database pack
  */
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { withCors } from "./cors.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const SERVICE = "railtrace-supabase";
@@ -22,15 +23,7 @@ const MAX_SAMPLES_PER_REQUEST = 1000;
 const MAX_PACK_BYTES = 400 * 1024 * 1024;
 const INDIA = { minLat: 6.0, maxLat: 38.5, minLng: 67.0, maxLng: 98.5 };
 
-const CORS_HEADERS: Record<string, string> = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-methods": "GET,POST,DELETE,OPTIONS,HEAD",
-  "access-control-allow-headers": "content-type,authorization,apikey,x-client-info",
-  "access-control-max-age": "86400",
-};
-
 const JSON_HEADERS: Record<string, string> = {
-  ...CORS_HEADERS,
   "content-type": "application/json; charset=utf-8",
   "cache-control": "no-store",
 };
@@ -64,17 +57,14 @@ function constantTimeEquals(a: string, b: string): boolean {
 
 function requireAdmin(req: Request): Response | null {
   const adminToken = (Deno.env.get("ADMIN_TOKEN") || "").trim();
-  const serviceKey = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
-  if (!adminToken && !serviceKey) {
+  if (!adminToken) {
     return json({ error: "admin_disabled", message: "No admin credential configured" }, 503);
   }
   const auth = req.headers.get("authorization") || "";
   const m = /^Bearer\s+(.+)$/i.exec(auth);
   const token = m ? m[1].trim() : "";
   if (!token) return json({ error: "unauthorized" }, 401);
-  const matched =
-    (adminToken.length > 0 && constantTimeEquals(token, adminToken)) ||
-    (serviceKey.length > 0 && constantTimeEquals(token, serviceKey));
+  const matched = constantTimeEquals(token, adminToken);
   if (!matched) return json({ error: "unauthorized" }, 401);
   return null;
 }
@@ -98,27 +88,64 @@ function normalizePath(pathname: string): string {
   return stripped || "/";
 }
 
-async function handleSamples(req: Request): Promise<Response> {
-  const declaredLen = Number(req.headers.get("content-length") || "0");
-  if (declaredLen > MAX_BODY_BYTES) {
-    return json({ error: "payload_too_large" }, 413);
+// Bound the actual stream, not just the optional Content-Length header.
+async function readBoundedJson(req: Request, limit = MAX_BODY_BYTES): Promise<{ body?: Record<string, unknown>; error?: Response }> {
+  const declared = req.headers.get("content-length");
+  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
+    return { error: json({ error: "payload_too_large" }, 413) };
   }
-  const rawBytes = new Uint8Array(await req.arrayBuffer());
-  if (rawBytes.byteLength > MAX_BODY_BYTES) {
-    return json({ error: "payload_too_large" }, 413);
-  }
-
-  let body: Record<string, unknown>;
+  if (!req.body) return { error: json({ error: "invalid_body" }, 400) };
+  const reader = req.body.getReader();
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let bytes = 0;
+  let text = "";
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(rawBytes));
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return json({ error: "invalid_body" }, 400);
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > limit) {
+        await reader.cancel();
+        return { error: json({ error: "payload_too_large" }, 413) };
+      }
+      text += decoder.decode(value, { stream: true });
     }
-    body = parsed as Record<string, unknown>;
+    text += decoder.decode();
+    const parsed = JSON.parse(text);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { error: json({ error: "invalid_body" }, 400) };
+    return { body: parsed as Record<string, unknown> };
   } catch {
-    return json({ error: "invalid_json" }, 400);
+    return { error: json({ error: "invalid_json" }, 400) };
+  } finally {
+    reader.releaseLock();
   }
+}
 
+function validPackVersion(version: string): boolean {
+  if (!/^[0-9]{4}\.(?:[1-9]|1[0-2])\.[1-9][0-9]{0,7}$/.test(version)) return false;
+  const [year, month, seq] = version.split(".").map(Number);
+  return year >= 2020 && year <= 9999 && month >= 1 && month <= 12 && seq > 0;
+}
+
+function validPackUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    const origin = new URL(Deno.env.get("SUPABASE_URL") || "");
+    return url.protocol === "https:" && url.origin === origin.origin &&
+      !url.username && !url.password && !url.hash &&
+      url.pathname.startsWith("/storage/v1/object/public/db-packs/");
+  } catch { return false; }
+}
+
+async function handleSamples(req: Request): Promise<Response> {
+  // Public installations have no trustworthy device identity. Default to off until a
+  // deployment has configured a suitable gateway quota and an abuse-monitoring policy.
+  if (Deno.env.get("ENABLE_PUBLIC_SURVEY") !== "true") {
+    return json({ error: "survey_disabled" }, 503);
+  }
+  const decoded = await readBoundedJson(req);
+  if (decoded.error) return decoded.error;
+  const body = decoded.body!;
   const deviceId = typeof body.device_id === "string" ? body.device_id.trim() : "";
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(deviceId)) {
     return json({ error: "invalid_device_id" }, 400);
@@ -159,7 +186,7 @@ async function handleSamples(req: Request): Promise<Response> {
       isNum(lat, INDIA.minLat, INDIA.maxLat) &&
       isNum(lng, INDIA.minLng, INDIA.maxLng) &&
       isNum(acc, 0, 1000) &&
-      isNum(ts, minTs, maxTs);
+      isInt(ts, minTs, maxTs);
     if (!ok) {
       rejected++;
       if (errors.length < 5) errors.push({ i, e: "range" });
@@ -170,10 +197,10 @@ async function handleSamples(req: Request): Promise<Response> {
       mnc,
       area,
       cell,
-      lat,
-      lng,
-      acc,
-      ts: Math.round(ts),
+      lat: Math.round(lat * 1000) / 1000,
+      lng: Math.round(lng * 1000) / 1000,
+      acc: Math.max(150, acc),
+      ts,
     });
   }
 
@@ -188,7 +215,7 @@ async function handleSamples(req: Request): Promise<Response> {
       p_samples: good,
     });
     if (error) {
-      return json({ error: "db_error", message: error.message.slice(0, 160) }, 500);
+      return json({ error: "db_error" }, 500);
     }
     const row = Array.isArray(data) ? data[0] : data;
     accepted = Number(row?.accepted ?? 0);
@@ -214,7 +241,7 @@ async function handleLatestPack(method: string): Promise<Response> {
     .maybeSingle();
 
   if (error) {
-    return json({ error: "db_error", message: error.message.slice(0, 160) }, 500, method);
+    return json({ error: "db_error" }, 500, method);
   }
   if (!data) {
     return json({ error: "no_pack" }, 404, method);
@@ -237,7 +264,7 @@ async function handleStats(method: string): Promise<Response> {
   const sb = getServiceClient();
   const { data, error } = await sb.rpc("railtrace_stats");
   if (error) {
-    return json({ error: "db_error", message: error.message.slice(0, 160) }, 500, method);
+    return json({ error: "db_error" }, 500, method);
   }
   const row = Array.isArray(data) ? data[0] : data;
   return json(
@@ -272,7 +299,7 @@ async function handleAdminSamples(req: Request, url: URL): Promise<Response> {
     .limit(limit);
 
   if (error) {
-    return json({ error: "db_error", message: error.message.slice(0, 160) }, 500);
+    return json({ error: "db_error" }, 500);
   }
   const rows = data ?? [];
   return json({
@@ -286,16 +313,9 @@ async function handleAdminSamples(req: Request, url: URL): Promise<Response> {
 async function handlePublishPack(req: Request): Promise<Response> {
   const denied = requireAdmin(req);
   if (denied) return denied;
-  let body: Record<string, unknown>;
-  try {
-    const parsed = JSON.parse(await req.text());
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return json({ error: "invalid_body" }, 400);
-    }
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return json({ error: "invalid_json" }, 400);
-  }
+  const decoded = await readBoundedJson(req, 16 * 1024);
+  if (decoded.error) return decoded.error;
+  const body = decoded.body!;
 
   const version = String(body.version ?? "").trim();
   const packUrl = String(body.url ?? "").trim();
@@ -303,8 +323,8 @@ async function handlePublishPack(req: Request): Promise<Response> {
   const size = Number(body.size ?? 0);
   const notes = String(body.notes ?? "").slice(0, 500);
 
-  if (!/^[A-Za-z0-9._-]{1,32}$/.test(version)) return json({ error: "invalid_version" }, 400);
-  if (!/^https?:\/\//i.test(packUrl)) return json({ error: "invalid_url" }, 400);
+  if (!validPackVersion(version)) return json({ error: "invalid_version" }, 400);
+  if (!validPackUrl(packUrl)) return json({ error: "invalid_url" }, 400);
   if (!/^[0-9a-f]{64}$/.test(sha256)) return json({ error: "invalid_sha256" }, 400);
   if (!isInt(size, 1, MAX_PACK_BYTES)) return json({ error: "invalid_size" }, 400);
 
@@ -322,7 +342,7 @@ async function handlePublishPack(req: Request): Promise<Response> {
     { onConflict: "version" },
   );
   if (error) {
-    return json({ error: "db_error", message: error.message.slice(0, 160) }, 500);
+    return json({ error: "db_error" }, 500);
   }
   return json({ ok: true, version });
 }
@@ -337,21 +357,17 @@ async function handleUnpublishPack(req: Request, version: string): Promise<Respo
     .eq("version", version)
     .select("version");
   if (error) {
-    return json({ error: "db_error", message: error.message.slice(0, 160) }, 500);
+    return json({ error: "db_error" }, 500);
   }
   return json({ ok: true, version, changes: data?.length ?? 0 });
 }
 
-Deno.serve(async (req: Request) => {
+async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = normalizePath(url.pathname);
   const method = req.method.toUpperCase();
 
   try {
-    if (method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: CORS_HEADERS });
-    }
-
     if (path === "/" || path === "/health") {
       if (method !== "GET" && method !== "HEAD") return json({ error: "method_not_allowed" }, 405, method);
       return json(
@@ -393,8 +409,9 @@ Deno.serve(async (req: Request) => {
     }
 
     return json({ error: "not_found", path }, 404, method);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return json({ error: "internal_error", message: message.slice(0, 200) }, 500);
+  } catch {
+    return json({ error: "internal_error" }, 500);
   }
-});
+}
+
+Deno.serve((req: Request) => withCors(req, Deno.env.get("ALLOWED_BROWSER_ORIGINS"), route));

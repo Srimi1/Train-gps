@@ -116,7 +116,7 @@ fun HomeScreen(
                         color = colors.onBg,
                     )
                     Text(
-                        "Offline Indian Railways · 2D Vector",
+                        "Onboard tracking · GPS + offline 2D vector",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                     )
@@ -178,12 +178,12 @@ fun HomeScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Track any train completely offline",
+                                "Track your onboard journey offline",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = colors.onBg,
                             )
                             Text(
-                                "GPS + 1.67M cell towers · Zero internet · Zero ads",
+                                "GPS fix + explicitly labeled cell or timetable estimates",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.muted,
                             )
@@ -332,7 +332,7 @@ private fun ActiveRideHeroCard(
         MonochromeTrainSchematic(
             height = 68.dp,
             speedKmh = snap?.speedKmh,
-            stopped = snap?.arrived == true,
+            stopped = snap?.arrived == true || snap?.speedKmh == null || snap.speedKmh < 2f,
             showSpeedBadge = true,
         )
 

@@ -17,9 +17,9 @@ Production backend for RailTrace v2.0.0 running on **Supabase** (Postgres + Row 
   - `POST /v1/samples`
   - `GET /v1/packs/latest`
   - `GET /v1/stats`
-  - `GET /v1/admin/samples` (`Authorization: Bearer <ADMIN_TOKEN | SUPABASE_SERVICE_ROLE_KEY>`)
-  - `POST /v1/packs` (`Authorization: Bearer <ADMIN_TOKEN | SUPABASE_SERVICE_ROLE_KEY>`)
-  - `DELETE /v1/packs/:version` (`Authorization: Bearer <ADMIN_TOKEN | SUPABASE_SERVICE_ROLE_KEY>`)
+  - `GET /v1/admin/samples` (`Authorization: Bearer <ADMIN_TOKEN>`)
+  - `POST /v1/packs` (`Authorization: Bearer <ADMIN_TOKEN>`)
+  - `DELETE /v1/packs/:version` (`Authorization: Bearer <ADMIN_TOKEN>`)
 
 ## Deploying to Your Own Supabase Project
 ```bash
@@ -35,3 +35,11 @@ Then configure the Android build (optional; defaults are pre-baked in `app/build
   -Prailtrace.supabaseUrl=https://<your-ref>.supabase.co/functions/v1/railtrace-api \
   -Prailtrace.supabaseAnonKey=<your-publishable-anon-key>
 ```
+
+### Security deployment requirements
+
+Public survey submission is disabled by default in the updated source. Enable `ENABLE_PUBLIC_SURVEY=true` only after enforcing gateway quotas / abuse monitoring and a documented data retention policy. Production deployment of these changes is a separate operator action. App clients should keep survey opt-in off unless a user consents to sharing pseudonymous location data. Database packs require HTTPS, valid YYYY.M.sequence version, exact byte count, SHA-256, and a matching SQLite schema and version. The Android client accepts database updates from its built-in trusted origin only; arbitrary custom backends are supported for connection diagnostics, not survey upload or database installation.
+
+### Browser-origin policy
+
+Native Android and CLI callers do not require CORS. Browser cross-origin access defaults to deny. To enable approved browser clients, configure `ALLOWED_BROWSER_ORIGINS` as a comma-separated list of exact HTTPS origins (no wildcards or trailing slashes). Existing authentication and request limits still apply.

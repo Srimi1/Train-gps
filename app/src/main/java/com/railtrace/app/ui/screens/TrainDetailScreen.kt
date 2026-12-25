@@ -150,10 +150,10 @@ fun TrainDetailScreen(
                 val filteredPairs = remember(stops, stopFilter) {
                     val q = stopFilter.trim()
                     if (q.isEmpty()) {
-                        stops.mapIndexed { idx, stop -> idx to stop }
+                        stops.mapIndexedNotNull { idx, stop -> if (stop.hasTime) idx to stop else null }
                     } else {
                         stops.mapIndexedNotNull { idx, stop ->
-                            if (stop.name.contains(q, ignoreCase = true) || stop.code.contains(q, ignoreCase = true)) {
+                            if (stop.hasTime && (stop.name.contains(q, ignoreCase = true) || stop.code.contains(q, ignoreCase = true))) {
                                 idx to stop
                             } else null
                         }
@@ -214,7 +214,7 @@ fun TrainDetailScreen(
                                                 "Nearest stop: ${nearest.name} (${nearest.code}) · ${Fmt.km(distKm ?: 0.0)} away",
                                             )
                                             scope.launch {
-                                                listState.animateScrollToItem((idx + 2).coerceAtLeast(0))
+                                                listState.animateScrollToItem((stops.take(idx).count { it.hasTime } + 2).coerceAtLeast(0))
                                             }
                                         }
                                     }
@@ -245,7 +245,7 @@ fun TrainDetailScreen(
                                 singleLine = true,
                                 placeholder = {
                                     Text(
-                                        "Filter ${stops.size} stops…",
+                                        "Filter ${stops.count { it.hasTime }} stops…",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.muted,
                                     )
@@ -333,7 +333,7 @@ fun TrainDetailScreen(
                         ) {
                             Icon(Icons.Rounded.MyLocation, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Start Live Tracking", style = MaterialTheme.typography.labelLarge)
+                            Text("Track Onboard (GPS)", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

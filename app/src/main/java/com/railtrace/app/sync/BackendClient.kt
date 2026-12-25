@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import java.security.MessageDigest
 import kotlin.math.round
 
@@ -18,7 +18,9 @@ class BackendClient(
     baseUrl: String,
     private val anonKey: String = BuildConfig.DEFAULT_SUPABASE_ANON_KEY,
 ) {
-    private val base = baseUrl.trim().trimEnd('/')
+    private val base = TransportPolicy.normalizeBackend(baseUrl, BuildConfig.DEBUG).orEmpty()
+    private val credential = if (base == TransportPolicy.normalizeBackend(BuildConfig.DEFAULT_BACKEND_URL, BuildConfig.DEBUG))
+        anonKey else ""
 
     data class PackInfo(
         val version: String,
@@ -49,26 +51,38 @@ class BackendClient(
         body: ByteArray?,
         readTimeoutMs: Int = 20_000,
     ): Pair<Int, String> {
-        val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 10_000
-            readTimeout = readTimeoutMs
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
-            if (anonKey.isNotBlank()) {
-                setRequestProperty("apikey", anonKey)
-                setRequestProperty("Authorization", "Bearer $anonKey")
+        require(base.isNotBlank()) { "Backend must use HTTPS" }
+        val conn = (URI(base + path).toURL().openConnection() as HttpURLConnection)
+        try {
+            conn.requestMethod = method
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 10_000
+            conn.readTimeout = readTimeoutMs
+            conn.setRequestProperty("Accept", "application/json")
+            conn.setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
+            if (credential.isNotBlank()) {
+                conn.setRequestProperty("apikey", credential)
+                conn.setRequestProperty("Authorization", "Bearer $credential")
             }
             if (body != null) {
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                outputStream.use { it.write(body) }
+                conn.doOutput = true
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write(body) }
             }
-        }
-        try {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            val text = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    require(output.size() + n <= TransportPolicy.MAX_RESPONSE_BYTES) { "Response too large" }
+                    output.write(buf, 0, n)
+                }
+                output.toByteArray().toString(Charsets.UTF_8)
+            } ?: ""
             return code to text
         } finally {
             conn.disconnect()
@@ -89,10 +103,10 @@ class BackendClient(
             if (code in 200..299) {
                 parseUploadResponse(text, samples.size)
             } else {
-                UploadOutcome(0, error = "HTTP $code ${text.take(140)}".trim())
+                UploadOutcome(0, error = "HTTP $code")
             }
         } catch (t: Throwable) {
-            UploadOutcome(0, error = t.message ?: t.javaClass.simpleName)
+            UploadOutcome(0, error = "Network or response error")
         }
     }
 
@@ -107,7 +121,7 @@ class BackendClient(
                 false to "HTTP $code"
             }
         } catch (t: Throwable) {
-            false to (t.message ?: "unreachable")
+            false to "Network or response error"
         }
     }
 
@@ -141,18 +155,17 @@ class BackendClient(
         maxBytes: Long = 400L * 1024 * 1024,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Boolean {
-        val full = if (url.startsWith("http://") || url.startsWith("https://")) url else base + "/" + url.trimStart('/')
-        val conn = (URL(full).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 60_000
-            setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
-            if (anonKey.isNotBlank() && full.contains(".supabase.co")) {
-                setRequestProperty("apikey", anonKey)
-            }
-        }
+        val full = TransportPolicy.downloadUri(base, url, BuildConfig.DEBUG) ?: return false
+        val conn = (full.toURL().openConnection() as HttpURLConnection)
         return try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
+            // Public pack files require no credentials. Never forward authorization to a download URL.
             if (conn.responseCode !in 200..299) return false
             val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
+            if (contentLength > maxBytes || (expectedBytes > 0 && contentLength > 0 && contentLength != expectedBytes)) return false
             dest.parentFile?.mkdirs()
             var total = 0L
             var lastReported = 0L
@@ -173,7 +186,7 @@ class BackendClient(
                 }
             }
             onProgress(total, if (contentLength > 0) contentLength else total)
-            true
+            expectedBytes <= 0L || total == expectedBytes
         } catch (_: Throwable) {
             false
         } finally {
@@ -191,9 +204,9 @@ class BackendClient(
                         .put(s.mnc)
                         .put(s.area)
                         .put(s.cell)
-                        .put(round(s.lat * 1e6) / 1e6)
-                        .put(round(s.lng * 1e6) / 1e6)
-                        .put(round(s.acc * 10.0) / 10.0)
+                        .put(round(s.lat * 1000) / 1000)
+                        .put(round(s.lng * 1000) / 1000)
+                        .put(maxOf(150.0, round(s.acc * 10.0) / 10.0))
                         .put(s.ts),
                 )
             }
@@ -206,14 +219,19 @@ class BackendClient(
 
         fun parseUploadResponse(text: String, fallbackAccepted: Int): UploadOutcome = try {
             val j = JSONObject(text)
-            UploadOutcome(
-                uploaded = j.optInt("accepted", fallbackAccepted),
-                duplicates = j.optInt("duplicates", 0),
-                rejected = j.optInt("rejected", 0),
-                error = null,
-            )
-        } catch (_: Throwable) {
-            UploadOutcome(uploaded = fallbackAccepted, error = null)
+            fun count(name: String): Int {
+                val value = j.get(name) as? Number ?: error("Invalid count")
+                val n = value.toDouble()
+                require(n.isFinite() && n % 1.0 == 0.0 && n in 0.0..fallbackAccepted.toDouble())
+                return n.toInt()
+            }
+            val accepted = count("accepted")
+            val duplicates = count("duplicates")
+            val rejected = count("rejected")
+            require(accepted + duplicates + rejected == fallbackAccepted)
+            UploadOutcome(accepted, duplicates, rejected)
+        } catch (_: Exception) {
+            UploadOutcome(0, error = "Invalid upload acknowledgement; kept queued samples")
         }
 
         fun parseHealthSummary(text: String): String = try {
@@ -243,7 +261,7 @@ class BackendClient(
             val j = JSONObject(text)
             val version = j.optString("version")
             val url = j.optString("url")
-            if (version.isBlank() || url.isBlank()) {
+            if (!TransportPolicy.validPack(version, j.optString("sha256"), j.optLong("size", 0L)) || url.isBlank()) {
                 null
             } else {
                 PackInfo(

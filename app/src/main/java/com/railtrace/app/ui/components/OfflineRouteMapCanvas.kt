@@ -307,7 +307,7 @@ fun OfflineRouteMapCanvas(
             screenStops.clear()
             val mapped = pts.map { p ->
                 val o = toScreen(p.nx, p.ny)
-                screenStops[p.stopIdx] = o
+                if (p.stop.hasTime) screenStops[p.stopIdx] = o
                 p to o
             }
 
@@ -371,10 +371,11 @@ fun OfflineRouteMapCanvas(
                 style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
-            // 5. Minimalist architectural station nodes
+            // 5. Minimalist architectural station nodes (scheduled stops only; untimed nodes shape the polyline)
             val basePinRadius = 4.dp.toPx()
             for ((p, pos) in mapped) {
-                val isPassed = p.stopIdx <= curIdx && (snapshot?.lastFixAt != null || p.stopIdx <= route.stops.indexOfFirst { it.distanceKm >= progressKm }.coerceAtLeast(0))
+                if (!p.stop.hasTime) continue
+                val isPassed = p.stopIdx <= (snapshot?.lastStationIdx ?: curIdx)
                 val isNext = p.stopIdx == nextIdx
                 val isAlarm = wakeUpAlarm?.stopIdx == p.stopIdx
                 val isInspected = inspectedStopIdx == p.stopIdx
@@ -444,8 +445,8 @@ fun OfflineRouteMapCanvas(
             drawCircle(color = colors.onBg, radius = 7.5.dp.toPx(), center = trainScreen)
             drawCircle(color = colors.bg, radius = 3.dp.toPx(), center = trainScreen)
 
-            // 8. Collision-avoided crisp monochrome station capsules
-            val prioritized = mapped.sortedBy { (p, _) ->
+            // 8. Collision-avoided crisp monochrome station capsules (scheduled stops only)
+            val prioritized = mapped.filter { it.first.stop.hasTime }.sortedBy { (p, _) ->
                 when {
                     p.stopIdx == inspectedStopIdx -> 0
                     p.stopIdx == nextIdx -> 1

@@ -132,7 +132,7 @@ fun SearchScreen(
             Spacer(Modifier.height(14.dp))
             Text("Find a train", style = MaterialTheme.typography.headlineMedium, color = colors.onBg)
             Text(
-                "100% offline search across 5,208 Indian Railways trains",
+                "Offline route search · times are scheduled, not live status",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.muted,
             )
@@ -645,7 +645,7 @@ private fun SearchEmptyState(
         Spacer(Modifier.height(4.dp))
         Text(
             if (mode == 1) "Try a popular corridor below or tap From / To above."
-            else "Try a quick search below or star your regular trains for instant access.",
+            else "Check the number or spelling. The bundled timetable may not contain recently added services.",
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,
             textAlign = TextAlign.Center,

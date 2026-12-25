@@ -7,6 +7,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.location.Location
+import android.os.Build
+import android.os.SystemClock
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.telephony.CellInfo
@@ -347,16 +349,28 @@ object TrackingController {
     private fun onGps(location: Location) {
         val gen = generation
         if (_active.value == null) return
+        // Network-provider observations are not GPS. Cells/timetable remain the labeled fallback.
+        if (location.provider != android.location.LocationManager.GPS_PROVIDER) return
         val now = System.currentTimeMillis()
-        val ts = if (now - location.time in 0..45_000L) location.time else now
+        // Use monotonic sensor acquisition time. Do not promote cached or mock fixes to live.
+        val ageMs = (SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos) / 1_000_000L
+        @Suppress("DEPRECATION")
+        val mock = if (Build.VERSION.SDK_INT >= 31) location.isMock else location.isFromMockProvider
+        if (mock && !com.railtrace.app.BuildConfig.DEBUG) return
+        if (ageMs !in 0L..45_000L || location.elapsedRealtimeNanos <= 0L || !location.hasAccuracy()) return
+        val ts = now - ageMs
         val lat = location.latitude
         val lng = location.longitude
-        val acc = if (location.hasAccuracy()) location.accuracy else 80f
+        val acc = location.accuracy
+        if (!lat.isFinite() || !lng.isFinite() || !acc.isFinite() || acc <= 0f) return
         val speedMs = if (location.hasSpeed()) location.speed else null
-        if (acc <= 60f) lastGpsFix = GpsFix(lat, lng, acc.toDouble(), now)
+        if (!mock && acc <= 60f && location.provider == android.location.LocationManager.GPS_PROVIDER) {
+            val prior = lastGpsFix
+            if (prior == null || ts > prior.ts) lastGpsFix = GpsFix(lat, lng, acc.toDouble(), ts)
+        }
         scope.launch {
             withContext(engineDispatcher) {
-                if (gen != generation) return@withContext
+                if (gen != generation || System.currentTimeMillis() - ts !in 0L..45_000L) return@withContext
                 val eng = engine ?: return@withContext
                 eng.onGps(ts, lat, lng, acc, speedMs)
                 publish(eng, gen)
@@ -460,7 +474,7 @@ object TrackingController {
 
     private fun recordSurvey(obs: CellObservation) {
         val fix = lastGpsFix ?: return
-        if (obs.ts - fix.ts > SURVEY_MAX_FIX_AGE_MS) return
+        if (obs.ts - fix.ts !in 0L..SURVEY_MAX_FIX_AGE_MS) return
         val enabled = try { Settings(app).surveyEnabled } catch (_: Throwable) { false }
         if (!enabled) return
         val gen = generation
@@ -480,7 +494,7 @@ object TrackingController {
         val lat = fix.lat
         val lng = fix.lng
         scope.launch(Dispatchers.IO) {
-            if (gen != generation) return@launch
+            if (gen != generation || !Settings(app).surveyEnabled) return@launch
             try {
                 val db = UserDb(app)
                 for ((k, ts) in picked) db.insertSurveySample(k, lat, lng, acc, ts)
@@ -491,7 +505,7 @@ object TrackingController {
 
     private suspend fun maybeUpload(force: Boolean) {
         val s = Settings(app)
-        if (!force && !s.surveyEnabled) return
+        if (!s.surveyEnabled) return
         if (s.backendUrl.isBlank()) return
         val now = System.currentTimeMillis()
         if (!force && now - lastUploadAttempt < 60_000L) return

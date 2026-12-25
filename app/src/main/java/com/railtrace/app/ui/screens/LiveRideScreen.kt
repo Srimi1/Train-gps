@@ -187,22 +187,22 @@ fun LiveRideScreen(
     val alarm = wakeUpAlarm
 
     val listState = rememberLazyListState()
-    val collapsedCount = if (!showAllPassed && curIdx > 2) curIdx - 1 else 0
-    val visibleStops = remember(stops, collapsedCount) {
-        stops.mapIndexed { idx, st -> idx to st }.drop(collapsedCount)
-    }
+    val timedStops = remember(stops) { stops.mapIndexedNotNull { idx, st -> if (st.hasTime) idx to st else null } }
+    val numPassed = timedStops.count { it.first < curIdx }
+    val collapsedCount = if (!showAllPassed && numPassed > 2) numPassed - 1 else 0
+    val visibleStops = remember(timedStops, collapsedCount) { timedStops.drop(collapsedCount) }
 
     var didInitialScroll by remember(ride.rideId) { mutableStateOf(false) }
     LaunchedEffect(ride.rideId, curIdx) {
         if (!didInitialScroll) {
             didInitialScroll = true
-            val targetItem = (curIdx - collapsedCount + 1).coerceAtLeast(0)
+            val targetItem = (numPassed - collapsedCount + 1).coerceAtLeast(0)
             listState.scrollToItem(targetItem)
         }
     }
 
-    val trainListItemIndex = remember(curIdx, collapsedCount) {
-        (curIdx - collapsedCount + 2).coerceAtLeast(1)
+    val trainListItemIndex = remember(numPassed, collapsedCount) {
+        (numPassed - collapsedCount + 2).coerceAtLeast(1)
     }
     val showCenterFab by remember(trainListItemIndex) {
         derivedStateOf {
@@ -337,7 +337,7 @@ fun LiveRideScreen(
                             Spacer(Modifier.height(12.dp))
                         }
 
-                        if (curIdx > 2) {
+                        if (numPassed > 2) {
                             item(key = "collapse-passed") {
                                 Surface(
                                     modifier = Modifier
@@ -362,7 +362,7 @@ fun LiveRideScreen(
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            if (showAllPassed) "Hide earlier passed stops ($curIdx)"
+                                            if (showAllPassed) "Hide earlier passed stops ($numPassed)"
                                             else "Show $collapsedCount earlier passed stop${if (collapsedCount == 1) "" else "s"}",
                                             style = MaterialTheme.typography.labelMedium.tabular(),
                                             color = colors.muted,
@@ -373,7 +373,7 @@ fun LiveRideScreen(
                         }
 
                         itemsIndexed(visibleStops, key = { _, pair -> "${pair.first}-${pair.second.code}" }) { _, (origIdx, stop) ->
-                            val isPassed = origIdx <= curIdx && (snap?.lastFixAt != null || origIdx <= ride.boardStopIdx)
+                            val isPassed = origIdx <= (snap?.lastStationIdx ?: ride.boardStopIdx)
                             val isNext = origIdx == nextIdx
                             val isAlarmStop = alarm?.stopIdx == origIdx
                             val delay = snap?.delayMin ?: 0
@@ -629,11 +629,25 @@ private fun LiveTelemetryHeroCard(
         contentPadding = 16.dp,
         cornerRadius = 16.dp,
     ) {
+        val positionStatus = when {
+            arrived -> "ARRIVAL CONFIRMED"
+            snap == null || snap.source == null -> "TIMETABLE ONLY · NO LIVE FIX"
+            snap.status == TrackStatus.STALE -> "SIGNAL STALE · ESTIMATED POSITION"
+            snap.estimated -> "APPROXIMATE POSITION · NOT LIVE GPS"
+            else -> "CURRENT ONBOARD GPS FIX"
+        }
+        val statusTint = when {
+            arrived || (snap?.source != null && !snap.estimated && snap.status != TrackStatus.STALE) -> colors.green
+            snap?.status == TrackStatus.STALE -> colors.red
+            else -> colors.muted
+        }
+        Text(positionStatus, style = MaterialTheme.typography.labelMedium, color = statusTint)
+        Spacer(Modifier.height(8.dp))
         // Monochrome 2D Architectural Wireframe Train Strip synced to live GPS speed
         MonochromeTrainSchematic(
             height = 68.dp,
             speedKmh = snap?.speedKmh,
-            stopped = arrived,
+            stopped = arrived || snap?.speedKmh == null || snap.speedKmh < 2f,
             showSpeedBadge = true,
         )
         Spacer(Modifier.height(12.dp))
@@ -641,7 +655,7 @@ private fun LiveTelemetryHeroCard(
         Row(verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (arrived) "DESTINATION REACHED" else "NEXT STOP",
+                    if (arrived) "DESTINATION REACHED" else if (snap?.estimated != false) "ESTIMATED NEXT STOP" else "NEXT STOP",
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.muted,
                 )
@@ -729,7 +743,7 @@ private fun LiveTelemetryHeroCard(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                if (samples == 0) "Waiting for first station crossing to measure delay"
+                if (samples == 0) "No measured delay yet. GPS or a manual station fix is needed."
                 else "$samples crossing sample${if (samples == 1) "" else "s"} · spread ±${snap?.delaySpreadMin ?: 0} min",
                 style = MaterialTheme.typography.labelSmall.tabular(),
                 color = colors.muted,
@@ -1095,7 +1109,7 @@ private fun ProportionalTrainMarkerRow(
                     buildString {
                         append("km ${"%.1f".format(Locale.US, progressKm)}")
                         Fmt.speedKmh(speedKmh)?.let { append(" · $it") }
-                        append(if (estimated) " · Est. live position" else " · Live GPS position")
+                        append(if (estimated) " · Estimated position" else " · GPS position")
                     },
                     style = MaterialTheme.typography.labelMedium.tabular(),
                     color = colors.amber,
@@ -1246,9 +1260,9 @@ private fun PositionCorrectionSheet(
     var filter by remember { mutableStateOf("") }
     val filtered = remember(stops, filter) {
         val q = filter.trim()
-        if (q.isEmpty()) stops.mapIndexed { idx, s -> idx to s }
+        if (q.isEmpty()) stops.mapIndexedNotNull { idx, s -> if (s.hasTime) idx to s else null }
         else stops.mapIndexedNotNull { idx, s ->
-            if (s.name.contains(q, ignoreCase = true) || s.code.contains(q, ignoreCase = true)) idx to s else null
+            if (s.hasTime && (s.name.contains(q, ignoreCase = true) || s.code.contains(q, ignoreCase = true))) idx to s else null
         }
     }
 

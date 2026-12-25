@@ -70,6 +70,7 @@ fun MonochromeTrainSchematic(
 
     val targetFactor = when {
         stopped -> 0f
+        speedKmh != null && speedKmh < 2f -> 0f
         speedKmh != null -> (speedKmh / 65f).coerceIn(0.15f, 2.3f)
         else -> 0.85f
     }

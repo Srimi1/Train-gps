@@ -7,7 +7,7 @@
 
 # RailTrace
 
-**100% Offline-First 2D Vector Live Train Tracker for Indian Railways — Built for Android.**
+**Offline-first 2D vector onboard train tracking for Indian Railways — with clearly labeled GPS, cell, and timetable estimates.**
 
 [![Release v2.1.0](https://img.shields.io/badge/Release-v2.1.0-111419?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/v2.1.0)
 [![Download APK](https://img.shields.io/badge/Download-app--release.apk_(33.1_MB)-0E7C52?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/v2.1.0/app-release.apk)
@@ -24,17 +24,19 @@
 [Live Demo & Video](#live-demo--walkthrough) ·
 [Screenshots](#screenshots) ·
 [How It Works](#how-it-works) ·
+[Tracking Limitations](docs/TRACKING_LIMITATIONS.md) ·
 [Build from Source](#build-from-source) ·
-[Supabase Backend](#supabase-backend-optional) ·
 [Design System](DESIGN.md)
 
 </div>
 
 ---
 
-RailTrace tracks your train across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a complete all-India timetable and cell-tower SQLite database bundled right inside the APK (**5,208 trains · 8,990 stations · 417,080 stops · 1,679,298 cell towers**).
+RailTrace tracks your onboard train journey across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a bundled offline timetable and cell-tower SQLite database (**5,208+ trains · 8,990 stations · 417,080 stops · 1,679,298 cell towers**, patched on-device to **`2026.12.3`**).
 
 Built as a stark **Black & White Monochrome 2D Architectural Instrument** anchored on 100% offline 2D vector cartography — with **zero internet required, zero mandatory login, zero ads, zero analytics, and zero `READ_PHONE_STATE` permission**.
+
+> **Honesty & Accuracy Note**: RailTrace runs strictly on-device and does **not** connect to NTES or a live railway control-room feed. When GPS is unavailable, cell or timetable estimates are explicitly labeled. Bundled overlay `2026.12.3` refreshes `15126` (Patna–Banaras), `12791` (Secunderabad–Danapur), and `BNRS`/`DDU`/`PRYJ`/`PRRB` station aliases. See [`docs/TRACKING_LIMITATIONS.md`](docs/TRACKING_LIMITATIONS.md), [`docs/timetable-overlay.md`](docs/timetable-overlay.md), and [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -105,7 +107,7 @@ Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.1
 2. **Permissions**: On first launch, follow (or skip) the lightweight Onboarding Guide to grant **Precise Location** (for GPS + serving cell towers), **Notifications** (Android 13+ live progress & wake-up alarms), and optional **Unrestricted Battery** for overnight journeys.
 3. **Track**: Search any train number/name or **From → To** station pair → tap **Nearest (GPS)** or pick your boarding station → **Start Live Tracking**.
 
-> **Signing note**: The `v2.1.0` CI release APK is signed with the default keystore so it can be sideloaded immediately. If distributing on Google Play or long-term channels, configure your own `keystore.properties` or GitHub `KEYSTORE_BASE64` secrets (see [Signing](#signing)).
+> **Signing note**: Earlier public previews (`v2.0.0` / `v2.1.0`) were built with a temporary Android debug signing key, so a future release signed with a permanent production keystore cannot upgrade them in-place (uninstall first after saving any needed history). Going forward, `app/build.gradle.kts` builds unsigned release APKs unless `keystore.properties` is provided, and `release.yml` requires durable production signing secrets before publishing.
 
 ---
 
@@ -118,18 +120,18 @@ RailTrace runs a deterministic, pure-Kotlin sensor-fusion tracking engine ([`Rid
 ```mermaid
 flowchart TD
     subgraph SENSORS["On-Device Sensors (Zero Internet Required)"]
-        GPS["GpsMonitor<br/>Lat/Lng · Accuracy · Speed"]
-        CELL["CellMonitor + CellReader<br/>GSM / UMTS / LTE / 5G NR CellInfo<br/>(No READ_PHONE_STATE)"]
+        GPS["GpsMonitor<br/>GPS_PROVIDER · Monotonic Age ≤ 45s"]
+        CELL["CellMonitor + CellReader<br/>API 29+ requestCellInfoUpdate · GSM/UMTS/LTE/5G NR<br/>(No READ_PHONE_STATE)"]
         MANUAL["User Manual Anchor<br/>'Reached Next Stop' / Station Picker"]
     end
 
-    subgraph LOCALDB["Bundled Offline SQLite (93.3 MB in APK)"]
-        RAILDB["rail.db (v2026.12.2)<br/>5,208 Trains · 8,990 Stations<br/>417,080 Stops · 1,679,298 Cell Towers"]
+    subgraph LOCALDB["Bundled Offline SQLite (93.3 MB + 2026.12.3 Overlay)"]
+        RAILDB["rail.db + timetable-overlay-2026.12.3.sql<br/>5,208+ Trains · 8,990 Stations<br/>417,080 Stops · 1,679,298 Cell Towers"]
         USERDB["user.db (Schema v2)<br/>Ride History · Crossings<br/>Favorites · Survey Queue"]
     end
 
-    subgraph ENGINE["Pure-Kotlin RideEngine (19/19 JVM Tests)"]
-        SNAP["GPS Polyline Snapper<br/>Acc ≤ 300m · ≤ 15km corridor<br/>Teleport Rejection & Smoothed km/h"]
+    subgraph ENGINE["Pure-Kotlin RideEngine (26/26 JVM Tests)"]
+        SNAP["GPS Polyline Snapper<br/>Feasible Corridor Bounds · Teleport Rejection<br/>Smoothed km/h & Proximity Arrival"]
         MATCH["Cell Tower Matcher<br/>Score = (0.55·sDist + 0.25·sSeq + 0.20·sTime) × sKey"]
         DELAY["Rolling Median Delay<br/>Last 5 crossings / 9-sample window<br/>Local Midnight Rebase"]
         ALARM["WakeUpAlarmEvaluator<br/>Remaining km & ETA min trigger"]
@@ -141,8 +143,8 @@ flowchart TD
         WAKE["High-Priority Wake-Up Alert<br/>Sound & Vibration Before Arrival"]
     end
 
-    subgraph CLOUD["Optional Supabase Backend (Opt-In Only)"]
-        SUPA["Supabase Edge Function (railtrace-api)<br/>Postgres + Strict RLS + db-packs Storage"]
+    subgraph CLOUD["Optional Supabase Backend (Opt-In + Fail-Closed HTTPS)"]
+        SUPA["Supabase Edge Function (railtrace-api)<br/>Postgres + Strict RLS + Exact HTTPS CORS"]
     end
 
     GPS --> SNAP
@@ -159,39 +161,38 @@ flowchart TD
     DELAY --> NOTIF
     ALARM --> WAKE
 
-    USERDB -. "Opt-in only (OFF by default)<br/>Anonymous tower surveys" .-> SUPA
-    SUPA -. "SHA-256 verified OTA rail.db" .-> RAILDB
+    USERDB -. "Opt-in only (OFF by default)<br/>~110m rounded tower surveys" .-> SUPA
+    SUPA -. "SHA-256 + SQLite schema verified OTA rail.db" .-> RAILDB
 ```
 
 ### Inside the 4 Core Subsystems
 
 1. **GPS Polyline Snapping & Live Speed (`RideEngine.kt`)**
-   - Every valid GPS fix (`accuracy ≤ 300 m`) is projected onto the active train's stop-to-stop geographic polyline (`lat`/`lng` from `rail.db`).
-   - Fixes more than `15 km` off-corridor or exhibiting physically implausible teleport jumps are rejected automatically.
-   - Consecutive valid fixes compute an exponentially smoothed live train speed (`km/h`), driving both the telemetry readout and the **Wireframe CAD Train Schematic** ruler speed.
+   - Strictly uses `GPS_PROVIDER` with monotonic sensor age (`elapsedRealtimeNanos ≤ 45 s`, rejecting stale, malformed, or mock release fixes).
+   - Projects valid fixes (`accuracy ≤ 300 m`) onto feasible forward route bounds `[floorKm - 4, maxKm]`, rejects teleports, and computes smoothed live speed (`km/h`). Arrival is confirmed only via accurate GPS proximity (`≤ 350 m` of terminal) or explicit manual anchor.
 2. **Offline Cell-Tower Matching (`CellMonitor.kt` + `RailDb.kt`)**
-   - Inside metal AC coaches or deep rural stretches where GPS weakens, `CellReader` reads serving GSM / UMTS / LTE / 5G NR `CellInfo` tuples `(radio, mcc, mnc, area, cell)` — **without** requesting `READ_PHONE_STATE`.
-   - `RailDb` queries the indexed **1,679,298-tower** table (`cell_towers`) and scores candidate corridor points using distance, forward route sequence, schedule time consistency, and key-match confidence:
+   - Inside metal AC coaches where GPS weakens, `CellMonitor` triggers API 29+ `requestCellInfoUpdate()` across GSM / UMTS / LTE / 5G NR (36-bit NCI) — **without** requesting `READ_PHONE_STATE`.
+   - `RailDb` queries the indexed **1,679,298-tower** table (`cell_towers`) and scores candidate corridor points using distance, forward sequence, schedule time, and key confidence:
      $$\text{score} = (0.55 \cdot s_{\text{dist}} + 0.25 \cdot s_{\text{seq}} + 0.20 \cdot s_{\text{time}}) \times s_{\text{key}}$$
-   - While fresh GPS (`≤ 75 s`) is available, GPS takes precedence; when GPS drops, cell towers seamlessly maintain live progress and ETAs.
+   - Fresh GPS always takes precedence over cell estimates; when neither is fresh, the UI explicitly labels `TIMETABLE ONLY` or `SIGNAL STALE`.
 3. **Rolling Median Delay & Station Wake-Up Alarms (`WakeUpAlarmEvaluator`)**
-   - Schedules are anchored to local midnight and adjusted by the rolling median delay across recent station crossings (filtering single-point noise).
-   - Tap any upcoming stop on the Live Timeline or 2D Vector Map to arm a **Wake-Up Alarm** (`5 / 10 / 20 km` before arrival and/or `10 / 15 / 30 min` before delay-adjusted ETA). `TrackingController` triggers a high-priority notification with sound & vibration so you never sleep past your station.
+   - Schedules are anchored to local midnight in `Asia/Kolkata` and adjusted by the rolling median delay across recent station crossings.
+   - Tap any upcoming scheduled stop on the Live Timeline or 2D Vector Map to arm a best-effort **Wake-Up Alarm** (`5 / 10 / 20 km` before arrival and/or `10 / 15 / 30 min` before ETA).
 4. **100% Offline 2D Vector Cartography & Wireframe Motion (`OfflineRouteMapCanvas.kt`, `IndiaVectorNetworkMap.kt`, `MonochromeTrainSchematic.kt`)**
    - Built entirely on native Jetpack Compose `Canvas` — zero WebViews, zero Google Maps / Mapbox SDKs, and zero network tile requests.
    - Both the Home India network map and Live Ride route map draw real 2D vector India coastlines, subtle ridge contours, hairline coordinate grids, dynamic kilometer scale bars, North compass needles, collision-avoided station capsules, and precision monochrome radar reticles.
 
 ---
 
-## Key Features (v2.1.0)
+## Key Features
 
 | Category | Capabilities |
 | --- | --- |
 | **Monochrome 2D Design** | 4 original themes in Settings (**Obsidian** dark default, **White** daylight, **OLED** pure black, **System**), flat `1dp` hairlines, tabular numerals (`tnum`), reduced-motion compliant monochrome Lottie & CAD wireframe art |
-| **Live Ride (`Timeline` · `2D Vector Map`)** | 60fps wireframe locomotive & coaches synced to live GPS speed, proportional live train marker, collapsible passed stops, `"Center on Train"` FAB, searchable Position Correction sheet, End Ride confirmation, offline 2D vector polyline with India backdrop & GPS accuracy ring |
-| **Discovery & Boarding** | Instant **Train Search** (number/name) + indexed **Station-to-Station** (`From → To`) search with autocomplete, swap button, category filters, persisted Favorites, Recent Searches, `Day N` stop timelines, and **1-tap Nearest Station (GPS)** |
+| **Live Ride (`Timeline` · `2D Vector Map`)** | Explicit status header (`GPS FIX` / `ESTIMATED` / `SIGNAL STALE` / `TIMETABLE ONLY`), 60fps wireframe locomotive halted when speed `< 2 km/h`, proportional live train marker, collapsible passed stops, offline 2D vector polyline with India backdrop, scale bar, compass & GPS accuracy ring |
+| **Discovery & Timetable (`2026.12.3`)** | Instant **Train Search** + indexed **Station-to-Station** (`From → To`) search with `BNRS`/`DDU`/`PRYJ`/`PRRB` station alias resolution, passing-node filtering, persisted Favorites, Recent Searches, `Day N` stop timelines, and **1-tap Nearest Station (GPS)** |
 | **Reliability & History** | Foreground notification with live progress bar + deep-link tap + `"Reached <next>"` action, first-run onboarding + OEM battery shortcut, full **Ride History** with station-by-station crossing logs & `"Track Again"` |
-| **Optional Cloud Sync** | Pre-wired **Supabase** backend with strict RLS, live connection & global stats check, opt-in crowdsourced cell-tower uploads (OFF by default), and SHA-256 verified OTA `rail.db` pack updates |
+| **Hardened Optional Cloud Sync** | Fail-closed HTTPS (`TransportPolicy`), endpoint-bound opt-in survey sharing (OFF by default, ~110m rounded coordinates), `PRAGMA quick_check(1)` + schema + SHA-256 verified OTA `rail.db` packs, and default-deny exact HTTPS CORS on both backends |
 
 ---
 
@@ -202,20 +203,24 @@ flowchart TD
 - **Android SDK** (platform **API 36**, `minSdk 26`)
 
 ```bash
-# 1. Run pure-JVM unit tests (19 tests: RideEngineTest + RailTraceV2Test)
+# 1. Run pure-JVM unit tests (26 tests: RideEngineTest + RailTraceV2Test + TransportPolicyTest)
 ./gradlew --no-daemon :app:testDebugUnitTest
 
-# 2. Run Android Lint (0 errors)
+# 2. Run timetable overlay integrity test & backend security/CORS tests (12 tests)
+python3 tools/test_timetable_overlay.py
+node --test backend/worker/test/*.test.mjs
+
+# 3. Run Android Lint (0 errors)
 ./gradlew --no-daemon :app:lintDebug
 
-# 3. Assemble Debug APK
+# 4. Assemble Debug APK (installable for testing)
 ./gradlew --no-daemon :app:assembleDebug
 
-# 4. Assemble R8-minified Release APK
+# 5. Assemble R8-minified Release APK (unsigned unless keystore.properties is configured)
 ./gradlew --no-daemon :app:assembleRelease
 ```
 
-Override the default Supabase URL or publishable anon key at build time *(never embed `service_role` or `ADMIN_TOKEN` in an APK)*:
+Offline operation is the default. No publishable anon credential is bundled by default; optional authenticated survey and pack services require a configured publishable anon key. Override the Supabase URL or provide the publishable anon key at build time *(never embed `service_role` or `ADMIN_TOKEN` in an APK)*:
 
 ```bash
 ./gradlew --no-daemon :app:assembleRelease \
@@ -225,7 +230,7 @@ Override the default Supabase URL or publishable anon key at build time *(never 
 
 ### Signing
 
-[`app/build.gradle.kts`](app/build.gradle.kts) automatically reads `keystore.properties` from the repository root when present (ignored by `.gitignore`); otherwise it falls back to the local debug keystore.
+[`app/build.gradle.kts`](app/build.gradle.kts) automatically reads `keystore.properties` from the repository root when present (ignored by `.gitignore`); without it, the release APK is built unsigned. Debug builds are for testing only; the release workflow refuses to publish debug-signed or unsigned APKs.
 
 ```properties
 storeFile=/absolute/path/to/railtrace-release.jks
@@ -238,7 +243,9 @@ keyPassword=your-key-password
 
 ## Supabase Backend (Optional)
 
-RailTrace works 100% standalone without any server. When you opt into crowdsourced cell-tower surveys or check for updated offline `rail.db` packs, the app talks to its lightweight **Supabase** Edge Function using lean `HttpURLConnection` (no heavy cloud SDKs bundled).
+Browser access is denied by default; set `ALLOWED_BROWSER_ORIGINS` on the relevant backend to exact HTTPS origins if needed. Native Android clients work without CORS. Admin endpoints still require authorization.
+
+RailTrace works 100% standalone without any server. When configured with a publishable anon key and you opt into crowdsourced cell-tower surveys or check for updated offline `rail.db` packs, the app talks to its lightweight **Supabase** Edge Function using lean `HttpURLConnection` (no heavy cloud SDKs bundled).
 
 - **Postgres Schema & RLS Migration**: [`backend/supabase/migrations/001_railtrace_schema.sql`](backend/supabase/migrations/001_railtrace_schema.sql)
 - **Deno Edge Function**: [`backend/supabase/functions/railtrace-api/index.ts`](backend/supabase/functions/railtrace-api/index.ts)

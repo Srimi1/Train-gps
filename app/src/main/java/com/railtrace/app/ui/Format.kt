@@ -32,9 +32,9 @@ enum class TrainCategoryFilter(val label: String) {
 
 /** Formatting helpers shared across screens. */
 object Fmt {
-    /** Epoch ms → local "HH:mm". */
+    /** Epoch ms → Indian Railways clock (IST). */
     fun clock(ms: Long?): String =
-        if (ms == null) "--:--" else SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+        if (ms == null) "--:--" else SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(ms))
 
     /** Relative schedule minutes since origin departure → clock "HH:mm". */
     fun scheduleClock(originDepClockMin: Int, relMin: Int?): String {

@@ -3,6 +3,7 @@ package com.railtrace.app.data
 import android.content.Context
 import com.railtrace.app.BuildConfig
 import java.util.UUID
+import com.railtrace.app.sync.TransportPolicy
 
 /** User-selectable Material 3 monochrome themes (Obsidian Dark default, White Daylight, True OLED, System). */
 enum class ThemeMode(val label: String) {
@@ -25,21 +26,29 @@ class Settings(context: Context) {
     var backendUrl: String
         get() {
             val stored = prefs.getString(KEY_BACKEND, null)
-            return (stored ?: BuildConfig.DEFAULT_BACKEND_URL).trim().trimEnd('/')
+            return TransportPolicy.normalizeBackend(stored ?: BuildConfig.DEFAULT_BACKEND_URL, BuildConfig.DEBUG).orEmpty()
         }
-        set(value) = prefs.edit().putString(KEY_BACKEND, value.trim().trimEnd('/')).apply()
+        set(value) {
+            val normalized = TransportPolicy.normalizeBackend(value, BuildConfig.DEBUG) ?: return
+            if (normalized == backendUrl) return
+            prefs.edit().putString(KEY_BACKEND, normalized)
+                .remove(KEY_ANON_KEY)
+                .remove(KEY_SURVEY_ENDPOINT)
+                .putBoolean(KEY_SURVEY, false).apply()
+        }
 
-    var supabaseAnonKey: String
+    val supabaseAnonKey: String
         get() {
-            val stored = prefs.getString(KEY_ANON_KEY, null)
-            return (stored ?: BuildConfig.DEFAULT_SUPABASE_ANON_KEY).trim()
+            return if (isUsingDefaultBackend) BuildConfig.DEFAULT_SUPABASE_ANON_KEY.trim() else ""
         }
-        set(value) = prefs.edit().putString(KEY_ANON_KEY, value.trim()).apply()
+
 
     fun resetBackendToDefault() {
         prefs.edit()
             .remove(KEY_BACKEND)
             .remove(KEY_ANON_KEY)
+            .remove(KEY_SURVEY_ENDPOINT)
+            .putBoolean(KEY_SURVEY, false)
             .apply()
     }
 
@@ -47,8 +56,16 @@ class Settings(context: Context) {
         get() = backendUrl == BuildConfig.DEFAULT_BACKEND_URL.trim().trimEnd('/')
 
     var surveyEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SURVEY, false)
-        set(value) = prefs.edit().putBoolean(KEY_SURVEY, value).apply()
+        get() {
+            val endpoint = backendUrl
+            return isUsingDefaultBackend && endpoint.isNotBlank() && prefs.getBoolean(KEY_SURVEY, false) &&
+                prefs.getString(KEY_SURVEY_ENDPOINT, null) == endpoint
+        }
+        set(value) {
+            val endpoint = backendUrl
+            prefs.edit().putBoolean(KEY_SURVEY, value && isUsingDefaultBackend && endpoint.isNotBlank())
+                .putString(KEY_SURVEY_ENDPOINT, if (value) endpoint else null).apply()
+        }
 
     val deviceId: String
         get() = prefs.getString(KEY_DEVICE, null) ?: UUID.randomUUID().toString().also {
@@ -70,11 +87,16 @@ class Settings(context: Context) {
     /** Installed database pack: version + absolute file path ("" = bundled only). */
     var packVersion: String
         get() = prefs.getString(KEY_PACK_VERSION, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_PACK_VERSION, value).apply()
+        set(value) = prefs.edit().putString(KEY_PACK_VERSION, value).putBoolean(KEY_PACK_VERIFIED_V2, false).apply()
 
     var packFile: String
-        get() = prefs.getString(KEY_PACK_FILE, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_PACK_FILE, value).apply()
+        get() = if (prefs.getBoolean(KEY_PACK_VERIFIED_V2, false)) prefs.getString(KEY_PACK_FILE, "") ?: "" else ""
+        set(value) = prefs.edit().putString(KEY_PACK_FILE, value).putBoolean(KEY_PACK_VERIFIED_V2, false).apply()
+
+    /** Commit metadata and validation marker together, never activate partially written metadata. */
+    fun activateVerifiedPack(version: String, path: String): Boolean =
+        prefs.edit().putString(KEY_PACK_VERSION, version).putString(KEY_PACK_FILE, path)
+            .putBoolean(KEY_PACK_VERIFIED_V2, true).commit()
 
     var themeMode: ThemeMode
         get() = ThemeMode.fromStored(prefs.getString(KEY_THEME_MODE, null))
@@ -102,12 +124,14 @@ class Settings(context: Context) {
         const val KEY_BACKEND = "backend_url"
         const val KEY_ANON_KEY = "supabase_anon_key"
         const val KEY_SURVEY = "survey_enabled"
+        const val KEY_SURVEY_ENDPOINT = "survey_endpoint_v2"
         const val KEY_DEVICE = "device_id"
         const val KEY_UPLOADED_TOTAL = "uploaded_total"
         const val KEY_LAST_UPLOAD = "last_upload_summary"
         const val KEY_LAST_UPLOAD_AT = "last_upload_at"
         const val KEY_PACK_VERSION = "pack_version"
         const val KEY_PACK_FILE = "pack_file"
+        const val KEY_PACK_VERIFIED_V2 = "pack_verified_v2"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on_live"
         const val KEY_ONBOARDING_DONE = "onboarding_done"

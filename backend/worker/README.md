@@ -221,3 +221,7 @@ Notes for pack publishers:
 - Cloudflare sees the source IP of requests as part of serving any HTTP request; the Worker does not
   store IP addresses.
 - Nothing is uploaded unless the in-app switch is on and a backend URL is configured.
+
+### Security deployment requirements
+
+Public survey submission is disabled by default in the updated source. Enable `ENABLE_PUBLIC_SURVEY=true` only after enforcing gateway quotas / abuse monitoring and a documented data retention policy. Production deployment of these changes is a separate operator action. App clients should keep survey opt-in off unless a user consents to sharing pseudonymous location data. Database packs require HTTPS, valid YYYY.M.sequence version, exact byte count, SHA-256, and a matching SQLite schema and version. The Android client accepts database updates from its built-in trusted origin only; arbitrary custom backends are supported for connection diagnostics, not survey upload or database installation.

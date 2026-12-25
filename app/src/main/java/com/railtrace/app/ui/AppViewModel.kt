@@ -371,11 +371,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
                     val gps = try { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) } catch (_: Throwable) { null }
                     val net = try { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) } catch (_: Throwable) { null }
-                    val best = when {
-                        gps != null && net != null -> if (gps.time >= net.time) gps else net
-                        gps != null -> gps
-                        else -> net
-                    }
+                    val now = android.os.SystemClock.elapsedRealtimeNanos()
+                    val best = listOfNotNull(gps, net).filter {
+                        it.hasAccuracy() && it.accuracy.isFinite() && it.accuracy in 1f..300f &&
+                            it.elapsedRealtimeNanos > 0L && now - it.elapsedRealtimeNanos in 0L..45_000_000_000L
+                    }.minByOrNull { it.accuracy }
                     if (best == null) {
                         Triple(null, null, "No recent GPS fix yet. Enable Location or pick your station manually.")
                     } else {

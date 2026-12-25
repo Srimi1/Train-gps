@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 
 /** Human-readable phrasing shared by the notification and the UI. */
 object RideText {
-    private fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ms))
+    private fun clock(ms: Long): String = SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(ms))
 
     fun delayPhrase(delayMin: Int?): String = when {
         delayMin == null -> "Delay unknown"
@@ -40,17 +40,18 @@ object RideText {
         null -> "Waiting for signal"
     }
 
-    fun sourceChip(snap: RideSnapshot?): String = when (snap?.source) {
-        FixSource.GPS -> snap.lastGpsAccuracy?.let { "GPS ±${it.roundToInt()}m" } ?: "GPS"
-        FixSource.CELL -> "Cell Towers"
-        FixSource.MANUAL -> "Manual Anchor"
-        null -> "Searching"
+    fun sourceChip(snap: RideSnapshot?): String = when {
+        snap == null || snap.source == null -> "Timetable only"
+        snap.status == TrackStatus.STALE -> "Older fix · estimated"
+        snap.source == FixSource.GPS -> snap.lastGpsAccuracy?.let { "GPS ±${it.roundToInt()}m" } ?: "GPS"
+        snap.source == FixSource.CELL -> "Cell estimate"
+        else -> "Manual anchor"
     }
 
     fun statusLabel(snap: RideSnapshot?): String = when (snap?.status) {
-        null, TrackStatus.SEARCHING -> "SEARCHING"
-        TrackStatus.TRACKING -> "TRACKING"
-        TrackStatus.STALE -> "STALE"
+        null, TrackStatus.SEARCHING -> "TIMETABLE ONLY"
+        TrackStatus.TRACKING -> if (snap.estimated) "ESTIMATED" else "GPS FIX"
+        TrackStatus.STALE -> "SIGNAL STALE"
         TrackStatus.ARRIVED -> "ARRIVED"
     }
 
@@ -66,7 +67,7 @@ object RideText {
         if (etaMs == null) return null
         val diffMin = ((etaMs - nowMs) / 60_000.0).roundToInt()
         return when {
-            diffMin <= 0 -> "arriving now"
+            diffMin <= 0 -> "ETA passed"
             diffMin < 60 -> "in ~$diffMin min"
             else -> {
                 val h = diffMin / 60
@@ -88,12 +89,13 @@ object RideText {
                 val last = stops.getOrNull(snap.currentStopIdx ?: stops.lastIndex)?.name ?: "destination"
                 "Arrived at $last${delaySuffix(snap.delayMin)}"
             }
-            TrackStatus.SEARCHING -> "Searching for GPS/cell signal · next ${next?.name ?: "-"}"
+            TrackStatus.SEARCHING -> "Timetable estimate only · next ${next?.name ?: "-"}"
             else -> buildString {
                 append("Next: ${next?.name ?: "-"}")
                 snap.nextEtaAt?.let { append(" · ETA ${clock(it)}") }
                 append(delaySuffix(snap.delayMin))
-                if (snap.status == TrackStatus.STALE) append(" · stale")
+                if (snap.estimated) append(" · estimated")
+                if (snap.status == TrackStatus.STALE) append(" · signal stale")
             }
         }
     }

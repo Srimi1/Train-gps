@@ -20,6 +20,7 @@ object PackUpdater {
         data class Failed(val message: String) : Result
     }
 
+    @Synchronized
     fun install(
         context: Context,
         info: BackendClient.PackInfo,
@@ -27,12 +28,27 @@ object PackUpdater {
     ): Result {
         val app = context.applicationContext
         val settings = Settings(app)
+        if (!settings.isUsingDefaultBackend) return Result.Failed("Database updates require the trusted default backend")
+        if (!TransportPolicy.validPack(info.version, info.sha256, info.size)) {
+            return Result.Failed("Invalid database update metadata")
+        }
+        val base = java.net.URI(settings.backendUrl)
+        val download = TransportPolicy.downloadUri(settings.backendUrl, info.url, false)
+        if (download == null || !TransportPolicy.sameOrigin(base, download)) {
+            return Result.Failed("Invalid database update URL")
+        }
+        val current = currentVersion(app)
+        if (info.version == current) return Result.UpToDate(current)
+        if (!TransportPolicy.newerThan(info.version, current)) {
+            return Result.Failed("Refusing older or invalid database version")
+        }
         val client = BackendClient(settings.backendUrl, settings.supabaseAnonKey)
         val packsDir = File(app.filesDir, "packs").apply { mkdirs() }
-        val tmp = File(packsDir, "download_${info.version}.part")
+        val tmp = try { File.createTempFile("rail_download_", ".part", packsDir) } catch (_: Exception) {
+            return Result.Failed("Could not prepare database storage")
+        }
         val dest = File(packsDir, "rail_${info.version}.db")
         try {
-            if (tmp.exists()) tmp.delete()
             onProgress(0, "Downloading ${info.version}…")
             val downloaded = client.download(
                 url = info.url,
@@ -49,10 +65,10 @@ object PackUpdater {
                     onProgress(pct, label)
                 },
             )
-            if (!downloaded) return Result.Failed("Download failed")
+            if (!downloaded || tmp.length() != info.size) return Result.Failed("Download failed or size mismatch")
 
             onProgress(93, "Verifying SHA-256 checksum…")
-            if (info.sha256.isNotBlank() && !BackendClient.sha256(tmp).equals(info.sha256, ignoreCase = true)) {
+            if (!BackendClient.sha256(tmp).equals(info.sha256, ignoreCase = true)) {
                 tmp.delete()
                 return Result.Failed("Checksum mismatch")
             }
@@ -65,46 +81,54 @@ object PackUpdater {
                 return Result.Failed("Not a valid database pack")
             }
             val versionInFile: String? = try {
-                val db = SQLiteDatabase.openDatabase(tmp.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
-                db.rawQuery("SELECT value FROM meta WHERE key = 'db_version'", null).use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                }.also { db.close() }
-            } catch (_: Throwable) {
-                null
-            }
-            if (versionInFile.isNullOrBlank()) {
-                tmp.delete()
-                return Result.Failed("Pack is missing metadata")
+                SQLiteDatabase.openDatabase(tmp.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                    // Do not activate a malformed or incompatible pack even when the bytes match.
+                    db.rawQuery("PRAGMA quick_check(1)", null).use { check ->
+                        require(check.moveToFirst() && check.getString(0) == "ok") { "Corrupt database" }
+                    }
+                    val requiredColumns = mapOf(
+                        "meta" to setOf("key", "value"),
+                        "stations" to setOf("station_code", "name", "lat", "lng", "state", "zone"),
+                        "trains" to setOf("train_no", "name", "type", "from_code", "from_name",
+                            "to_code", "to_name", "zone", "distance_km", "duration_min", "dep_clock", "arr_clock", "n_stops"),
+                        "train_stops" to setOf("train_no", "stop_seq", "station_code", "day", "arr_min", "dep_min", "distance_km"),
+                        "cell_towers" to setOf("radio", "mnc", "area", "cell", "station_code", "dist_m", "samples"),
+                    )
+                    for ((table, expected) in requiredColumns) {
+                        val actual = mutableSetOf<String>()
+                        db.rawQuery("PRAGMA table_info($table)", null).use { cols ->
+                            while (cols.moveToNext()) actual.add(cols.getString(1))
+                        }
+                        require(actual.containsAll(expected)) { "Incompatible database schema" }
+                    }
+                    db.rawQuery("SELECT value FROM meta WHERE key = 'db_version'", null).use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                }
+            } catch (_: Exception) { null }
+            if (versionInFile != info.version) {
+                return Result.Failed("Pack metadata version or schema does not match")
             }
 
             onProgress(99, "Installing database pack…")
-            if (dest.exists()) dest.delete()
-            if (!tmp.renameTo(dest)) {
-                tmp.copyTo(dest, overwrite = true)
-                tmp.delete()
+            // Same-directory atomic rename; never delete or overwrite the active pack.
+            if (dest.exists() || !tmp.renameTo(dest)) return Result.Failed("Could not safely install pack")
+            if (!settings.activateVerifiedPack(info.version, dest.absolutePath)) {
+                dest.delete()
+                return Result.Failed("Could not activate database pack")
             }
-            // Remove older packs.
-            packsDir.listFiles()?.forEach { f ->
-                if (f.name.startsWith("rail_") && f.name.endsWith(".db") && f.name != dest.name) f.delete()
-            }
-            settings.packVersion = info.version
-            settings.packFile = dest.absolutePath
             RailDb.invalidate()
             onProgress(100, "Installed ${info.version}")
             return Result.Installed(info.version)
-        } catch (t: Throwable) {
-            try {
-                if (tmp.exists()) tmp.delete()
-            } catch (_: Throwable) {
-            }
-            return Result.Failed(t.message ?: t.javaClass.simpleName)
+        } catch (_: Exception) {
+            return Result.Failed("Could not install database pack")
+        } finally {
+            tmp.delete()
         }
     }
 
     /** Current db_version of the active database (bundled or pack). */
     fun currentVersion(context: Context): String {
-        val s = Settings(context)
-        if (s.packFile.isNotEmpty() && File(s.packFile).exists()) return s.packVersion.ifEmpty { "pack" }
         return try {
             RailRepository(context).meta()["db_version"] ?: "bundled"
         } catch (_: Throwable) {

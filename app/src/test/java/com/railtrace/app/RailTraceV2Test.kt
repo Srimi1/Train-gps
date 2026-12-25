@@ -52,9 +52,9 @@ class RailTraceV2Test {
         assertEquals(45, tuple.getInt(1))
         assertEquals(4001, tuple.getInt(2))
         assertEquals(123456L, tuple.getLong(3))
-        assertEquals(19.07609, tuple.getDouble(4), 1e-6)
-        assertEquals(72.877426, tuple.getDouble(5), 1e-6)
-        assertEquals(12.3, tuple.getDouble(6), 1e-2)
+        assertEquals(19.076, tuple.getDouble(4), 1e-6)
+        assertEquals(72.877, tuple.getDouble(5), 1e-6)
+        assertEquals(150.0, tuple.getDouble(6), 1e-2)
         assertEquals(1798200000000L, tuple.getLong(7))
     }
 
@@ -85,7 +85,7 @@ class RailTraceV2Test {
         assertNull(statsNullPack!!.packVersion)
 
         val pack = BackendClient.parsePackInfo(
-            """{"version":"2026.12.3","url":"https://example.supabase.co/storage/v1/object/public/db-packs/rail.db","sha256":"abcd","size":95000000,"notes":"Updated towers"}""",
+            """{"version":"2026.12.3","url":"https://example.supabase.co/storage/v1/object/public/db-packs/rail.db","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","size":95000000,"notes":"Updated towers"}""",
         )
         assertNotNull(pack)
         assertEquals("2026.12.3", pack!!.version)
