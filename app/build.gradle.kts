@@ -24,8 +24,11 @@ val communityKey = providers.gradleProperty("railtrace.communityKey").orElse("")
 val communityPilot = providers.gradleProperty("railtrace.communityPilot").orNull == "true"
 require(communityKey.all { it.isLetterOrDigit() || it in "._-" })
 require(communityUrl.none { it == '"' || it == '\\' || it.isISOControl() })
-require(!communityPilot || (communityUrl.startsWith("https://") && communityKey.isNotBlank())) {
-    "A Community GPS pilot build requires its HTTPS endpoint and publishable key."
+require(!communityPilot || (
+    communityUrl.startsWith("https://") && communityUrl.trimEnd('/').endsWith("/rest/v1/rpc") &&
+        communityKey.startsWith("sb_publishable_")
+)) {
+    "A Community GPS pilot build requires the HTTPS /rest/v1/rpc endpoint and its publishable key."
 }
 
 // Optional release signing: drop a keystore.properties in the repo root with

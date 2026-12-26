@@ -19,6 +19,6 @@ Raw readings contain time, rounded route progress, and accuracy. The cleanup job
 
 ## Repeat validation
 
-Build the separate pilot package with `-Prailtrace.communityPilot=true`, the HTTPS `railtrace.communityUrl` and its publishable `railtrace.communityKey`. Supply the pilot release keystore through the ignored `keystore.properties` file to sign `:app:assembleRelease`.
+Build the separate pilot package with `-Prailtrace.communityPilot=true`, set `railtrace.communityUrl` to the pilot project's HTTPS endpoint ending in `/rest/v1/rpc`, and supply its publishable `railtrace.communityKey`. Supply the pilot release keystore through the ignored `keystore.properties` file to sign `:app:assembleRelease`.
 
 The SQL test in [Community GPS verification](../backend/supabase/tests/community_gps.sql) checks quorum, stale reports, revocation, cleanup, and raw table permissions. Current Android tests and simulated rides can exercise the transport. A ride on physical phones is needed to verify real GPS reception along the route.

@@ -18,6 +18,7 @@
 | Rider enrollment errors could imply the journey was wrong when the window had yet to open. | The error now points to the invite, journey date and pilot hours. |
 | The departure card tested the selected date again in a branch where it was already known. | Removed the redundant condition. |
 | The original test APK used the Android debug signer and shared the standard app's package. | The distributed APK uses a dedicated pilot signer and package. |
+| A pilot build configured with the Supabase project root omitted the private viewer controls. | Pilot builds now require a full RPC endpoint and a publishable key. |
 
 ## Verification
 
