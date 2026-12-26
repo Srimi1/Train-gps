@@ -19,6 +19,7 @@
 | The departure card tested the selected date again in a branch where it was already known. | Removed the redundant condition. |
 | The original test APK used the Android debug signer and shared the standard app's package. | The distributed APK uses a dedicated pilot signer and package. |
 | A pilot build configured with the Supabase project root omitted the private viewer controls. | Pilot builds now require a full RPC endpoint and a publishable key. |
+| At India zoom, the globe could paint over the top toolbar and obscure viewer access. | The map layers now clip at the viewport boundary. |
 
 ## Verification
 

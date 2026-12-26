@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -135,7 +136,7 @@ internal fun EarthMap(
     val mapSize = remember { arrayOf(Size.Zero) }
     val earthOnly = camera.zoom < .66f
 
-    androidx.compose.foundation.layout.Box(modifier) {
+    androidx.compose.foundation.layout.Box(modifier.clipToBounds()) {
         Canvas(
             Modifier.fillMaxSize().semantics {
                 contentDescription = if (earthOnly) "Interactive Earth. Select India for train tracking."
