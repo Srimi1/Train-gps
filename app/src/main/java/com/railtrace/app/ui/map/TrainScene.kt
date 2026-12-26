@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,10 +29,12 @@ import com.google.android.filament.LightManager
 import com.google.android.filament.Skybox
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
+import com.railtrace.app.engine.RouteStop
 import com.railtrace.app.journey.JourneyPath
 import com.railtrace.app.journey.TrainMotion
 import java.nio.ByteBuffer
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -51,21 +54,29 @@ internal fun TrainScene(
     reducedMotion: Boolean,
     visible: Boolean,
     modifier: Modifier = Modifier,
+    stations: List<RouteStop> = emptyList(),
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     var failed by remember(model) { mutableStateOf(false) }
+    var ready by remember(model) { mutableStateOf(false) }
+    val stationDistances = remember(stations) { stations.map { it.distanceKm }.filter { it.isFinite() }.sorted() }
     Box(modifier) {
-        AndroidView(
-            factory = { context -> RailModelView(context, model) { failed = true } },
-            update = { view ->
-                view.update(path, km, motion, recenter, reducedMotion, visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED))
-            },
-            modifier = Modifier.fillMaxSize().semantics {
-                contentDescription = "3D train. Drag left or right to orbit and pinch to zoom."
-            },
-        )
+        key(model) {
+            AndroidView(
+                factory = { context -> RailModelView(context, model, { ready = true }) { failed = true } },
+                update = { view ->
+                    view.update(path, stationDistances, km, motion, recenter, reducedMotion, visible && lifecycle.isAtLeast(Lifecycle.State.RESUMED))
+                },
+                modifier = Modifier.fillMaxSize().semantics {
+                    contentDescription = "3D train. Drag left or right to orbit and pinch to zoom."
+                },
+            )
+        }
         if (failed) {
-            Text("3D unavailable on this device. Full route is available.", Modifier.align(Alignment.Center))
+            Text("3D unavailable on this device. Open Map for the route.", Modifier.align(Alignment.Center),
+                color = androidx.compose.ui.graphics.Color.White)
+        } else if (!ready) {
+            Text("Preparing 3D view…", Modifier.align(Alignment.Center), color = androidx.compose.ui.graphics.Color.White)
         }
     }
 }
@@ -74,6 +85,7 @@ internal fun TrainScene(
 private class RailModelView(
     context: Context,
     private val model: ByteArray,
+    private val onReady: () -> Unit,
     private val onFailure: () -> Unit,
 ) : TextureView(context), Choreographer.FrameCallback {
     private var viewer: ModelViewer? = null
@@ -82,26 +94,27 @@ private class RailModelView(
     private var fillLight = 0
     private val coach = IntArray(3)
     private val axle = IntArray(6)
-    private val panels = IntArray(22)
+    private val panels = IntArray(34)
+    private val verges = IntArray(4)
+    private var distances = emptyList<Double>()
     private var station = 0
     private var ground = 0
     private var path: JourneyPath? = null
     private var targetKm = 0.0
     private var displayedKm = Double.NaN
-    private var stationVisible = false
+    private var moving = false
     private var reduced = false
     private var resumed = false
     private var scheduled = false
     private var warmFrames = 3
-    private var orbit = 1.12
-    private var pitch = .59
-    private var distance = 13.4
+    private var orbit = 1.04
+    private var pitch = .54
+    private var distance = 14.0
     private var lastX = 0f
     private var lastY = 0f
     private var resetId = -1
     private var lastFrame = 0L
     private var lastSceneKm = Double.NaN
-    private var lastSceneStation = false
     private val transform = FloatArray(16)
 
     private val scaler = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -140,6 +153,7 @@ private class RailModelView(
             coach.indices.forEach { coach[it] = asset.getFirstEntityByName("Vehicle$it") }
             axle.indices.forEach { axle[it] = asset.getFirstEntityByName("Wheel${it / 2}_${it % 2}") }
             panels.indices.forEach { panels[it] = asset.getFirstEntityByName("Panel${it.toString().padStart(2, '0')}") }
+            verges.indices.forEach { verges[it] = asset.getFirstEntityByName("Verge$it") }
             station = asset.getFirstEntityByName("Station")
             ground = asset.getFirstEntityByName("Scenic ground")
             warmFrames = 3
@@ -152,20 +166,29 @@ private class RailModelView(
         }
     }
 
-    fun update(newPath: JourneyPath, km: Double, motion: TrainMotion?, recenter: Int, reduce: Boolean, active: Boolean) {
-        val atStation = motion == TrainMotion.STATION_STOP || motion == TrainMotion.ESTIMATED_STOP
-        val changed = path !== newPath || targetKm != km || stationVisible != atStation || resetId != recenter ||
+    fun update(
+        newPath: JourneyPath, stationDistances: List<Double>, km: Double, motion: TrainMotion?,
+        recenter: Int, reduce: Boolean, active: Boolean,
+    ) {
+        val routeChanged = path !== newPath || distances !== stationDistances
+        val running = motion == TrainMotion.MOVING
+        val changed = routeChanged || targetKm != km || moving != running || resetId != recenter ||
             resumed != active || reduce != reduced
+        if (routeChanged) {
+            displayedKm = Double.NaN
+            lastSceneKm = Double.NaN
+        }
         path = newPath
+        distances = stationDistances
         targetKm = km
-        stationVisible = atStation
+        moving = running
         reduced = reduce
         resumed = active
         if (recenter != resetId) {
             resetId = recenter
-            orbit = 1.12
-            pitch = .59
-            distance = 13.4
+            orbit = 1.04
+            pitch = .54
+            distance = 14.0
         }
         if (!resumed) pauseFrames() else if (changed) scheduleFrame()
     }
@@ -181,7 +204,7 @@ private class RailModelView(
             MotionEvent.ACTION_MOVE -> {
                 if (!scaler.isInProgress && event.pointerCount == 1) {
                     orbit = (orbit - (event.x - lastX) * .011) % (Math.PI * 2)
-                    pitch = (pitch - (event.y - lastY) * .007).coerceIn(.12, 1.48)
+                    pitch = (pitch - (event.y - lastY) * .007).coerceIn(.25, 1.48)
                 }
                 lastX = event.x
                 lastY = event.y
@@ -215,56 +238,52 @@ private class RailModelView(
         val seconds = if (lastFrame == 0L) 0.05 else (frameTimeNanos - lastFrame) / 1_000_000_000.0
         lastFrame = frameTimeNanos
         // Registration/correction arrives in discrete updates. Move only toward a reported or estimated target.
-        displayedKm = if (!displayedKm.isFinite() || reduced || kotlin.math.abs(targetKm - displayedKm) > 1.0 ||
-            kotlin.math.abs(targetKm - displayedKm) < .0004) targetKm
-        else displayedKm + (targetKm - displayedKm) * (seconds * 3.3).coerceIn(0.0, 1.0)
-        if (lastSceneKm != displayedKm || lastSceneStation != stationVisible) {
+        displayedKm = if (!displayedKm.isFinite() || !moving || reduced || abs(targetKm - displayedKm) > 1.0 ||
+            abs(targetKm - displayedKm) < .0004) targetKm
+        else displayedKm + (targetKm - displayedKm) * (seconds * 1.8).coerceIn(0.0, 1.0)
+        if (lastSceneKm != displayedKm) {
             updateTrack(view, displayedKm)
             lastSceneKm = displayedKm
-            lastSceneStation = stationVisible
         }
         val cameraX = cos(orbit) * cos(pitch) * distance - 2.15
         val cameraZ = sin(orbit) * cos(pitch) * distance
         val cameraY = sin(pitch) * distance + .72
         view.camera.lookAt(cameraX, cameraY, cameraZ, -2.15, .48, 0.0, 0.0, 1.0, 0.0)
-        if (view.render(frameTimeNanos) && view.progress >= 1f && warmFrames > 0) warmFrames--
-        val traveling = !reduced && kotlin.math.abs(targetKm - displayedKm) >= .0004
+        if (view.render(frameTimeNanos) && view.progress >= 1f && warmFrames > 0) {
+            warmFrames--
+            if (warmFrames == 0) onReady()
+        }
+        val traveling = !reduced && abs(targetKm - displayedKm) >= .0004
         if (traveling || warmFrames > 0) scheduleFrame() else lastFrame = 0L
     }
 
     private fun updateTrack(view: ModelViewer, km: Double) {
         val route = path ?: return
-        val center = route.pointAt(km.coerceIn(route.firstKm, route.totalKm)) ?: return
-        val radians = Math.toRadians(center.heading)
-        val lonScale = cos(Math.toRadians(center.lat)) * 111.32
-        val alongE = sin(radians)
-        val alongN = cos(radians)
-        val unitsPerKm = 40.0
-
+        // Use the route's change in bearing, keeping arc lengths fixed even when the distance
+        // between two station coordinates differs from the timetable mileage.
+        val unitsPerKm = 54.0
+        val back = route.pointAt((km - .3).coerceIn(route.firstKm, route.totalKm)) ?: return
+        val front = route.pointAt((km + .3).coerceIn(route.firstKm, route.totalKm)) ?: return
+        val change = (front.heading - back.heading + 540.0) % 360.0 - 180.0
+        val curvature = (Math.toRadians(change) / (.6 * unitsPerKm)).coerceIn(-.016, .016)
+        val manager = view.engine.transformManager
         fun place(entity: Int, offset: Double, lift: Float = 0f) {
             if (entity == 0) return
-            val wanted = km + offset / unitsPerKm
-            val bounded = wanted.coerceIn(route.firstKm, route.totalKm)
-            val point = route.pointAt(bounded) ?: return
-            val rad = Math.toRadians(point.heading)
-            val tail = wanted - bounded
-            val east = (point.lng - center.lng) * lonScale + sin(rad) * tail
-            val north = (point.lat - center.lat) * 111.32 + cos(rad) * tail
-            val x = (east * alongE + north * alongN) * unitsPerKm
-            val z = (east * alongN - north * alongE) * unitsPerKm
-            val manager = view.engine.transformManager
+            val turn = offset * curvature
+            val straight = abs(curvature) < .00001
+            val x = if (straight) offset else sin(turn) / curvature
+            val z = if (straight) 0.0 else (1.0 - cos(turn)) / curvature
             val instance = manager.getInstance(entity)
             if (instance == 0) return
             Matrix.setIdentityM(transform, 0)
             Matrix.translateM(transform, 0, x.toFloat(), lift, z.toFloat())
-            Matrix.rotateM(transform, 0, (center.heading - point.heading).toFloat(), 0f, 1f, 0f)
+            Matrix.rotateM(transform, 0, -Math.toDegrees(turn).toFloat(), 0f, 1f, 0f)
             manager.setTransform(instance, transform)
         }
 
         coach.forEachIndexed { index, entity -> place(entity, -index * 2.53) }
         val radiansTurned = (km * unitsPerKm / .184) % (2 * Math.PI)
         val degrees = Math.toDegrees(radiansTurned).toFloat()
-        val manager = view.engine.transformManager
         axle.forEachIndexed { index, entity ->
             if (entity != 0) {
                 Matrix.setIdentityM(transform, 0)
@@ -274,9 +293,21 @@ private class RailModelView(
             }
         }
         // Anchor panels to track distance so sleepers pass the train as it moves.
-        val phase = (km * unitsPerKm) % 1.0
-        panels.forEachIndexed { index, entity -> place(entity, index - 10.0 - phase) }
-        place(station, 0.0, if (stationVisible) 0f else -30f)
+        val travel = km * unitsPerKm
+        panels.forEachIndexed { index, entity -> place(entity, index - 16.0 - travel % 1.0) }
+        verges.forEachIndexed { index, entity ->
+            val offset = (index * 10.0 + 45.0 - travel % 40.0) % 40.0 - 20.0
+            place(entity, offset)
+        }
+
+        // Anchor the platform to the nearest route station. The same platform passes the
+        // coaches without stopping at an untimed station, and stays still during a dwell.
+        val insertion = distances.binarySearch(km).let { if (it < 0) -it - 1 else it }
+        val previous = distances.getOrNull(insertion - 1) ?: Double.NEGATIVE_INFINITY
+        val ahead = distances.getOrNull(insertion) ?: Double.POSITIVE_INFINITY
+        val nearest = if (km - previous < ahead - km) previous else ahead
+        val offset = (nearest - km) * unitsPerKm
+        if (abs(offset) <= 21.0) place(station, offset) else place(station, 0.0, -30f)
         // Keep the scenery centered in local coordinates under the changing track.
         if (ground != 0) {
             Matrix.setIdentityM(transform, 0)

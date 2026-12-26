@@ -4,8 +4,8 @@
 
 **Offline-first Indian Railways tracking with an interactive rail map, 360° train views, and Community GPS for invited pilot journeys.**
 
-[![Pilot v2.3.0](https://img.shields.io/badge/Pilot-v2.3.0-111419?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.3.0)
-[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-0E7C52?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk)
+[![Pilot v2.4.0](https://img.shields.io/badge/Pilot-v2.4.0-111419?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.4.0)
+[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-0E7C52?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.0/RailTrace-Pilot-v2.4.0.apk)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B_(API_26–36)-090B0E?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
 [![Kotlin 2.3.21](https://img.shields.io/badge/Kotlin-2.3.21-1C212B?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-262C36?style=for-the-badge&logo=jetpackcompose&logoColor=white)](DESIGN.md)
@@ -16,7 +16,7 @@
 <br />
 
 [Pilot field guide](docs/COMMUNITY_GPS_PILOT.md) ·
-[Release audit](docs/PILOT_RELEASE_AUDIT.md) ·
+[v2.3.0 audit](docs/PILOT_RELEASE_AUDIT.md) ·
 [Standard release v2.1.0](#standard-release-v210) ·
 [Live Demo & Video](#live-demo--walkthrough) ·
 [Screenshots](#screenshots) ·
@@ -27,7 +27,16 @@
 
 </div>
 
-**RailTrace Pilot v2.3.0** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk) alongside RailTrace on Android 8.0 or newer. The India map and timetable estimates are available offline. The private pilot feed needs internet access and a journey invite or viewer code.
+**RailTrace Pilot v2.4.0** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.0/RailTrace-Pilot-v2.4.0.apk) alongside RailTrace on Android 8.0 or newer. Enter a train number in **Map** to see just that journey. Switch between **Map**, **Stations** and **3D view**. The route and timetable estimates work offline. The private pilot feed needs internet access and a journey invite or viewer code.
+
+<p align="center">
+  <img width="23%" alt="Choose ticket PDF or text" src="docs/pilot-2.4/ticket.png">
+  <img width="23%" alt="A single estimated train at Nangi with Akra next" src="docs/pilot-2.4/route.png">
+  <img width="23%" alt="Patna to Banaras stops and passing stations" src="docs/pilot-2.4/stations.png">
+  <img width="23%" alt="Confirm the one-minute destination alarm for Banaras" src="docs/pilot-2.4/alarm.png">
+</p>
+
+**Going to sleep on the train?** Choose **Ticket PDF or text** or enter the train number. Once aboard, confirm your destination and start onboard tracking for a one-time alert about one minute before estimated arrival. PDF reading stays on the phone. [Setup and limitations](docs/LIVE_RAIL_MAP.md#ticket-pdf-and-destination-alert)
 
 ---
 
@@ -96,7 +105,7 @@ Designed from scratch around our **100% Offline 2D Vector Map** aesthetic ([`DES
 
 ## Live rail map
 
-The Android Map tab includes an interactive Earth, dated Indian Railways journeys and a 360° train view. Timetable estimates work offline. Community GPS requires a configured pilot endpoint and per-ride consent.
+The Android Map tab shows a single dated journey, scheduled stops, passing stations and an interactive 360° train view. Platform numbers require fresh authorized railway data. The pilot currently shows unconfirmed platforms. Timetable estimates work offline. Community GPS requires a configured pilot endpoint and per-ride consent.
 
 [Live rail map and pilot setup](docs/LIVE_RAIL_MAP.md)
 

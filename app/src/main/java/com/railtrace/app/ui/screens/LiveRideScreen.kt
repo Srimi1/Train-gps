@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -298,7 +300,9 @@ fun LiveRideScreen(
                         if (alarm.triggered) {
                             "Wake-up alarm triggered: approaching ${alarm.stationName} (${alarm.stationCode})"
                         } else {
-                            "Alarm armed for ${alarm.stationName} (${alarm.stationCode}) · ${alarm.leadKm.roundToInt()} km / ${alarm.leadMin}m before"
+                            if (alarm.leadKm == 0.0 && alarm.leadMin == 1)
+                                "Alarm on · 1 min before ${alarm.stationName} (${alarm.stationCode}) · Estimated"
+                            else "Alarm armed for ${alarm.stationName} (${alarm.stationCode}) · ${alarm.leadKm.roundToInt()} km / ${alarm.leadMin}m before"
                         },
                         style = MaterialTheme.typography.labelMedium.tabular(),
                         color = colors.onBg,
@@ -527,9 +531,17 @@ fun LiveRideScreen(
                 onDismiss = { actionStopIdx = null },
                 onSetAlarm = { leadKm, leadMin ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    vm.setWakeUpAlarm(sheetStopIdx, leadKm.toDouble(), leadMin)
                     actionStopIdx = null
-                    showMsg("Wake-up alarm set for ${st.name} (${st.code})")
+                    when {
+                        !st.hasTime || sheetStopIdx <= (snap?.lastStationIdx ?: ride.boardStopIdx) ->
+                            showMsg("Choose a scheduled stop ahead.")
+                        !TrackingController.canNotifyAlarm(ctx) ->
+                            showMsg("Enable station alarm notifications in Android settings first.")
+                        else -> {
+                            vm.setWakeUpAlarm(sheetStopIdx, leadKm.toDouble(), leadMin)
+                            showMsg("Wake-up alarm set for ${st.name} (${st.code})")
+                        }
+                    }
                 },
                 onClearAlarm = {
                     vm.clearWakeUpAlarm()
@@ -1198,11 +1210,11 @@ private fun StopActionBottomSheet(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text("Time lead", style = MaterialTheme.typography.labelSmall, color = colors.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(10, 15, 30, 0).forEach { minOpt ->
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 10, 15, 30, 0).forEach { minOpt ->
                         FilterChip(
                             selected = leadMin == minOpt,
-                            onClick = { leadMin = minOpt },
+                            onClick = { leadMin = minOpt; if (minOpt == 1) leadKm = 0 },
                             label = { Text(if (minOpt == 0) "Off" else "$minOpt min") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colors.amber,

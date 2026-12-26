@@ -12,3 +12,6 @@
 # Keep model classes referenced via Compose rememberSaveable or diagnostics reflection
 -keep class com.railtrace.app.sync.BackendClient$** { *; }
 -keep class com.railtrace.app.engine.RideSnapshot { *; }
+
+# Text extraction does not use PDFBox's optional JPEG 2000 image decoder.
+-dontwarn com.gemalto.jp2.JP2Decoder

@@ -48,8 +48,8 @@ android {
         manifestPlaceholders["railtraceAppLabel"] = if (communityPilot) "RailTrace Pilot" else "@string/app_name"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "2.3.0"
+        versionCode = 6
+        versionName = "2.4.0"
         buildConfigField("String", "DEFAULT_BACKEND_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "DEFAULT_SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         buildConfigField("String", "COMMUNITY_URL", "\"$communityUrl\"")
@@ -116,6 +116,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.airbnb.android:lottie-compose:6.7.1")
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
 
     implementation("com.google.android.filament:filament-utils-android:1.74.0")
 

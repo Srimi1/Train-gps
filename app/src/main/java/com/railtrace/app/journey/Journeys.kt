@@ -116,7 +116,25 @@ data class TrainLocation(
     val stopCode: String? = null,
 )
 
-/** Compact geometry for the national map. Each route is shared by all its dated journeys. */
+/** A platform assignment is scoped to one dated station call, including repeat visits. */
+data class PlatformUpdate(
+    val tripId: String,
+    val stationCode: String,
+    val stopSeq: Int,
+    val number: String,
+    val observedMs: Long,
+    val expiresMs: Long,
+) {
+    fun appliesTo(journey: ScheduledJourney, stop: RouteStop, now: Long): Boolean =
+        stop.hasTime && tripId == journey.key.id && stationCode == stop.code && stopSeq == stop.seq &&
+            number.matches(platformPattern) && observedMs in (now - 180_000L)..(now + 5_000L) &&
+            now < expiresMs && expiresMs - observedMs in 1..180_000L
+
+    private companion object {
+        val platformPattern = Regex("[A-Z0-9]{1,6}")
+    }
+}
+
 class JourneyPath private constructor(
     private val distances: DoubleArray,
     private val latitudes: DoubleArray,

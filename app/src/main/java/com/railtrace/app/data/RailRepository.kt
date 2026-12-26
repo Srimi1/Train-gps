@@ -7,7 +7,6 @@ import com.railtrace.app.engine.Radio
 import com.railtrace.app.engine.RouteStop
 import com.railtrace.app.engine.TowerCandidate
 import com.railtrace.app.engine.TrainRoute
-import com.railtrace.app.journey.JourneyPath
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
@@ -140,43 +139,6 @@ class RailRepository(context: Context) {
             while (c.moveToNext()) out.add(readSummary(c))
         }
         return out
-    }
-
-    /** Used by the national map to select the dated journeys in service now. */
-    fun scheduledServices(): List<TrainSummary> {
-        val d = db()
-        return d.rawQuery("SELECT ${summaryColumns(d)} FROM trains ORDER BY train_no", null).use { cursor ->
-            buildList { while (cursor.moveToNext()) add(readSummary(cursor)) }
-        }
-    }
-
-    fun journeyPaths(trainNumbers: List<String>): Map<String, JourneyPath> {
-        val paths = HashMap<String, JourneyPath>()
-        for (batch in trainNumbers.distinct().chunked(400)) {
-            val sql = "SELECT ts.stop_seq, ts.station_code, st.name, ts.day, ts.arr_min, ts.dep_min, " +
-                "ts.distance_km, st.lat, st.lng, ts.train_no FROM train_stops ts " +
-                "LEFT JOIN stations st ON st.station_code = ts.station_code " +
-                "WHERE ts.train_no IN (${batch.joinToString(",") { "?" }}) ORDER BY ts.train_no, ts.stop_seq"
-            db().rawQuery(sql, batch.toTypedArray()).use { cursor ->
-                val nodes = ArrayList<RouteStop>()
-                var number: String? = null
-                fun savePath() {
-                    val id = number ?: return
-                    JourneyPath.from(nodes)?.let { paths[id] = it }
-                    nodes.clear()
-                }
-                while (cursor.moveToNext()) {
-                    val id = cursor.getString(9)
-                    if (number != id) {
-                        savePath()
-                        number = id
-                    }
-                    nodes.add(readRouteStop(cursor))
-                }
-                savePath()
-            }
-        }
-        return paths
     }
 
     private fun readRouteStop(c: Cursor): RouteStop {

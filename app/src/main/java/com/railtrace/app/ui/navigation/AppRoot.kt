@@ -63,6 +63,8 @@ import com.railtrace.app.ui.screens.TrainDetailScreen
 import com.railtrace.app.ui.theme.RailTheme
 import kotlinx.coroutines.launch
 
+private data class StartRequest(val train: String, val boarding: Int, val alarm: Int?)
+
 @Composable
 fun AppRoot(
     vm: AppViewModel,
@@ -100,49 +102,47 @@ fun AppRoot(
     }
     BackHandler(enabled = stack.size > 1) { pop() }
 
-    var pendingStart by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
-        val pending = pendingStart
-        pendingStart = null
-        if (pending != null) {
-            val fine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-            if (!fine) {
-                showMsg("Location permission is required to read GPS and cell tower IDs")
-            } else {
-                vm.startRide(pending.first, pending.second) { err ->
-                    if (err != null) {
-                        showMsg(err)
-                    } else {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        stack.clear()
-                        stack.add(AppScreen.Home)
-                        stack.add(AppScreen.Live)
-                    }
-                }
+    var pendingStart by remember { mutableStateOf<StartRequest?>(null) }
+    fun granted(permission: String) = ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
+    fun begin(request: StartRequest) {
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            showMsg("Allow precise location to start onboard tracking.")
+            return
+        }
+        if (request.alarm != null && !TrackingController.canNotifyAlarm(ctx)) {
+            showMsg("Enable station alarm notifications in Android settings, or turn the alarm off.")
+            return
+        }
+        vm.startRide(request.train, request.boarding) { err ->
+            if (err != null) showMsg(err)
+            else {
+                request.alarm?.let { vm.setWakeUpAlarm(it, 0.0, 1) }
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                stack.clear()
+                stack.add(AppScreen.Home)
+                stack.add(AppScreen.Live)
             }
         }
     }
-
-    val requestStart: (String, Int) -> Unit = { trainNo, boardIdx ->
-        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            vm.startRide(trainNo, boardIdx) { err ->
-                if (err != null) {
-                    showMsg(err)
-                } else {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    stack.clear()
-                    stack.add(AppScreen.Home)
-                    stack.add(AppScreen.Live)
-                }
-            }
-        } else {
-            pendingStart = trainNo to boardIdx
-            val perms = ArrayList<String>(3).apply {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            permLauncher.launch(perms.toTypedArray())
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        val request = pendingStart
+        pendingStart = null
+        if (request != null) begin(request)
+    }
+    val requestStart: (String, Int, Int?) -> Unit = { train, board, alarm ->
+        val request = StartRequest(train, board, alarm)
+        val permissions = mutableListOf<String>()
+        if (!granted(Manifest.permission.ACCESS_FINE_LOCATION)) {
+            permissions += Manifest.permission.ACCESS_FINE_LOCATION
+            permissions += Manifest.permission.ACCESS_COARSE_LOCATION
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            (permissions.isNotEmpty() || alarm != null) && !granted(Manifest.permission.POST_NOTIFICATIONS)) {
+            permissions += Manifest.permission.POST_NOTIFICATIONS
+        }
+        if (permissions.isEmpty()) begin(request) else {
+            pendingStart = request
+            permLauncher.launch(permissions.toTypedArray())
         }
     }
 
@@ -200,8 +200,15 @@ fun AppRoot(
                 label = "screenTransition",
             ) { screen ->
                 when (screen) {
-                    AppScreen.Map -> RailMapScreen()
-                    is AppScreen.MapTrip -> RailMapScreen(initialTrain = screen.trainNo, onBack = pop)
+                    AppScreen.Map -> RailMapScreen(onOpenTrain = { train, board, destination -> push(AppScreen.Detail(train, board, destination)) })
+                    is AppScreen.MapTrip -> RailMapScreen(
+                        initialTrain = screen.trainNo,
+                        onBack = pop,
+                        onOpenTrain = { number, board, destination ->
+                            if (number == screen.trainNo && board == null && destination == null) pop()
+                            else push(AppScreen.Detail(number, board, destination))
+                        },
+                    )
                     AppScreen.Home -> HomeScreen(
                         vm = vm,
                         onFindTrain = { query ->
@@ -244,6 +251,7 @@ fun AppRoot(
                         vm = vm,
                         trainNo = screen.trainNo,
                         initialBoardCode = screen.initialBoardCode,
+                        destinationCode = screen.destinationCode,
                         onBack = pop,
                         onStartRide = requestStart,
                         onOpenMap = { push(AppScreen.MapTrip(screen.trainNo)) },

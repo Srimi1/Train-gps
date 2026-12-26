@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / 'app/src/main/assets/trains'
 DESIGN = ROOT / 'design'
 CARS = 3
-TRACK_PANELS = 22
+TRACK_PANELS = 34
 
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
@@ -37,7 +37,13 @@ ivory = material('Warm ivory', (.92, .86, .70))
 steel = material('Brushed rail', (.42, .56, .62), .28, .68)
 tie = material('Sleeper', (.24, .26, .27), .72)
 ballast = material('Ballast', (.18, .23, .24), .92)
-grass = material('Slate green', (.074, .142, .129), .89)
+grass = material('Meadow', (.175, .34, .205), .89)
+foliage = material('Foliage', (.065, .31, .205), .88)
+lime = material('New leaves', (.385, .586, .194), .95)
+field = material('Paddy', (.38, .535, .22), .92)
+pond = material('Water', (.062, .416, .47), .28)
+path = material('Footpath', (.735, .5, .26), .91)
+brick = material('Clay tile', (.67, .198, .098), .85)
 platform = material('Platform concrete', (.52, .49, .42), .8)
 roof = material('Platform mint', (.035, .29, .24))
 safety = material('Platform stripe', (1.0, .64, .17), .47, emission=.08)
@@ -114,7 +120,7 @@ def car(index, fleet, body, trim):
 
 def track():
     # Each panel can rotate independently to follow the selected route.
-    original = empty('Panel00', (-10.5, 0, 0))
+    original = empty('Panel00', (-16.5, 0, 0))
     cube('Ballast bed', (1.055, 1.9, .095), (0, 0, -.046), ballast, .043, original)
     for x in (-.38, 0, .38):
         cube('Sleeper', (.14, 1.22, .105), (x, 0, .040), tie, .018, original)
@@ -122,12 +128,61 @@ def track():
         cube('Running rail', (1.04, .065, .085), (0, side * .309, .127), steel, .017, original)
     meshes = tuple(original.children)
     for i in range(1, TRACK_PANELS):
-        panel = empty(f'Panel{i:02}', (-10.5 + i, 0, 0))
+        panel = empty(f'Panel{i:02}', (-16.5 + i, 0, 0))
         for mesh in meshes:
             instance = mesh.copy()
             bpy.context.collection.objects.link(instance)
             instance.parent = panel
             instance.location = mesh.location
+
+def canopy(name, parent, pos, scale, mat):
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1, location=pos)
+    tree = bpy.context.object
+    tree.name = name
+    tree.scale = scale
+    tree.parent = parent
+    tree.data.materials.append(mat)
+
+def scenery():
+    # Four strips loop with the train. The near verge stays low to keep the coaches in view.
+    for i in range(4):
+        group = empty(f'Verge{i}', (-15 + i * 10, 0, 0))
+        cube('Trackside path', (10.01, .43, .036), (0, -1.45, -.075), path, 0, group)
+        cube('Farm lane', (10.01, .68, .039), (0, 3.65, -.074), path, 0, group)
+        cube('Field', (9.9, 4.8, .07), (0, -4.5, -.066), field if i % 2 else grass, .02, group)
+        for row in range(6):
+            cube('Crop row', (9.45, .17, .075), (0, -2.6 - row * .65, .002),
+                 lime if i % 2 else field, 0, group)
+        for x in (-4.4, -.4, 3.7):
+            cube('Marker base', (.126, .126, .31), (x, -1.095, .068), ivory, 0, group)
+            cube('Marker cap', (.126, .126, .09), (x, -1.095, .268), safety, 0, group)
+        for j, x in enumerate((-4.26, -3.45, .12, 1.24, 3.94)):
+            y = 4.5 + ((i + j) % 3) * .53
+            size = .39 + ((3 * j + i) % 5) * .11
+            cube('Tree trunk', (.135, .135, .6), (x, y, .21), tie, 0, group)
+            canopy('Tree crown', group, (x, y, .51 + size * .54), (size, size, size * 1.25),
+                   lime if (i + j) % 3 == 0 else foliage)
+            if j % 2 == 0:
+                canopy('Verge', group, (x, -1.93, .044), (.37, .2, .2), foliage)
+        if i % 2:
+            cube('Water garden', (4.63, 2.8, .06), (-1.9, 7.29, -.045), pond, .02, group)
+            for j in range(3):
+                cube('Ripple', (.59 + j * .27, .044, .02), (-2.75 + j, 6.76 + j * .4, -.008),
+                     window_glint, 0, group)
+        else:
+            for x in (-2.04, 2.59):
+                cube('House', (1.56, 1.2, 1.03), (x, 5.18, .42), ivory, 0, group)
+                for side in (-1, 1):
+                    tile = cube('Gabled roof', (1.8, .876, .1), (x, 5.18 + side * .36, 1.1),
+                                brick, 0, group)
+                    tile.rotation_euler.x = -side * .5
+                    cube('Window', (.27, .04, .37), (x + side * .41, 4.57, .51), window, 0, group)
+        # One set of static meshes per strip, batched by material during GLB export.
+        bpy.ops.object.select_all(action='DESELECT')
+        for obj in group.children:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = group.children[0]
+        bpy.ops.object.join()
 
 def station():
     group = empty('Station', (0, 0, 0))
@@ -140,6 +195,13 @@ def station():
         cube('Bench', (.78, .25, .14), (x, 2.27, .65), roof, .035, group)
         for sign in (-1, 1):
             cube('Bench leg', (.05, .12, .31), (x + sign * .25, 2.27, .52), ink, .015, group)
+    cube('Canopy trim', (7.59, .055, .074), (-1.65, 1.539, 1.85), safety, .015, group)
+    for x in (-5.1, -2.8, -.5, 1.8):
+        cube('Warm light', (.62, .11, .042), (x, 1.76, 1.763), lamp, .012, group)
+    for x in (-5.58, 3.13):
+        cube('Lamp post', (.071, .071, 1.58), (x, 1.44, 1.108), ink, .012, group)
+        cube('Platform light', (.23, .23, .26), (x, 1.44, 1.966), lamp, .034, group)
+        cube('Lamp shade', (.31, .31, .069), (x, 1.44, 2.12), roof, .022, group)
     return group
 
 def look_at(obj, target):
@@ -182,7 +244,8 @@ for fleet, (color, stripe) in FLEETS.items():
         car(i, fleet, body, trim)
     track()
     station()
-    cube('Scenic ground', (33, 19, .30), (-2, 0, -.24), grass, .27)
+    scenery()
+    cube('Scenic ground', (57, 48, .30), (-2, 0, -.24), grass, .27)
     bpy.ops.export_scene.gltf(filepath=str(ASSETS / f'{fleet}.glb'), export_format='GLB',
                               export_apply=True, export_yup=True)
     add_editing_camera()

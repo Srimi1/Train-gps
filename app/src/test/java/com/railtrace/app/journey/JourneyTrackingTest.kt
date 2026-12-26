@@ -62,6 +62,17 @@ class JourneyTrackingTest {
         assertEquals(PositionSource.ESTIMATED, locateJourney(trip, path, update, "2026.12.5", now).source)
     }
 
+    @Test fun platformsRequireAFreshMatchingStationCall() {
+        val now = trip.startMs + 46 * 60_000L
+        val platform = PlatformUpdate(trip.key.id, "DNR", 2, "4A", now, now + 90_000)
+        assertTrue(platform.appliesTo(trip, nodes[2], now))
+        assertFalse(platform.appliesTo(trip, nodes[2], now + 90_000))
+        assertFalse(platform.appliesTo(trip, nodes[2].copy(seq = 4), now))
+        assertFalse(platform.copy(tripId = "another").appliesTo(trip, nodes[2], now))
+        assertFalse(platform.copy(stationCode = "PASS", stopSeq = 1).appliesTo(trip, nodes[1], now))
+        assertFalse(platform.copy(number = "null").appliesTo(trip, nodes[2], now))
+    }
+
     @Test fun officialHoldingAndTimetableStopUseDifferentStates() {
         val now = trip.startMs + 46 * 60_000L
         val hold = PublicPosition(trip.key.id, catalog, 12.1, PositionSource.RAILWAY, now, now + 90_000, TrainMotion.HOLDING)

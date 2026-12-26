@@ -1,20 +1,9 @@
 package com.railtrace.app.ui.components
 
-/**
- * Shared 100% offline 2D vector cartography data for India and its primary railway corridors.
- * Used by both [IndiaVectorNetworkMap] (Home) and [OfflineRouteMapCanvas] (Live Ride).
- */
+/** Offline cartography for the onboard route map. */
 internal object IndiaVectorGeo {
 
     data class GeoPoint(val lat: Double, val lng: Double)
-
-    data class RailHub(
-        val code: String,
-        val name: String,
-        val lat: Double,
-        val lng: Double,
-        val major: Boolean = true,
-    )
 
     /** Clean high-detail 2D vector outline of India (closed polygon). */
     val indiaOutline: List<GeoPoint> = listOf(
@@ -55,45 +44,5 @@ internal object IndiaVectorGeo {
         GeoPoint(9.75, 80.02), GeoPoint(8.55, 81.25), GeoPoint(6.85, 81.82),
         GeoPoint(5.95, 80.55), GeoPoint(6.95, 79.82), GeoPoint(8.95, 79.85),
         GeoPoint(9.75, 80.02),
-    )
-
-    val hubs: List<RailHub> = listOf(
-        RailHub("NDLS", "New Delhi", 28.642, 77.220),
-        RailHub("MMCT", "Mumbai Central", 18.969, 72.819),
-        RailHub("HWH", "Howrah Jn", 22.583, 88.342),
-        RailHub("MAS", "Chennai Central", 13.082, 80.275),
-        RailHub("SBC", "Bengaluru City", 12.978, 77.571),
-        RailHub("ADI", "Ahmedabad Jn", 23.026, 72.601, major = false),
-        RailHub("BRC", "Vadodara Jn", 22.310, 73.181, major = false),
-        RailHub("KOTA", "Kota Jn", 25.224, 75.880, major = false),
-        RailHub("BPL", "Bhopal Jn", 23.268, 77.413, major = false),
-        RailHub("NGP", "Nagpur Jn", 21.152, 79.088, major = false),
-        RailHub("SC", "Secunderabad", 17.434, 78.501, major = false),
-        RailHub("PNBE", "Patna Jn", 25.603, 85.137, major = false),
-        RailHub("LKO", "Lucknow NR", 26.831, 80.919, major = false),
-        RailHub("GHY", "Guwahati", 26.182, 91.751, major = false),
-        RailHub("TVC", "Thiruvananthapuram", 8.488, 76.952, major = false),
-    )
-
-    /** Real multi-junction Indian Railways trunk corridors (indexed into [hubs]). */
-    val trunkCorridors: List<List<Int>> = listOf(
-        // Western trunk: MMCT -> BRC -> KOTA -> NDLS
-        listOf(1, 6, 7, 0),
-        // Grand Trunk / North-South: NDLS -> BPL -> NGP -> SC -> MAS
-        listOf(0, 8, 9, 10, 3),
-        // Howrah-Delhi mainline: NDLS -> LKO -> PNBE -> HWH
-        listOf(0, 12, 11, 2),
-        // Mumbai-Howrah central trunk: MMCT -> NGP -> HWH
-        listOf(1, 9, 2),
-        // East Coast trunk: HWH -> MAS
-        listOf(2, 3),
-        // South-West diagonal: MMCT -> SBC -> MAS
-        listOf(1, 4, 3),
-        // Southern tip: SBC -> TVC
-        listOf(4, 14),
-        // Northeast corridor: PNBE -> GHY
-        listOf(11, 13),
-        // Gujarat spur: BRC -> ADI
-        listOf(6, 5),
     )
 }

@@ -505,6 +505,18 @@ class RideEngineTest {
     }
 
     @Test
+    fun destinationAlarmUsesOneMinuteWithoutAnEarlyDistanceTrigger() {
+        val start = clock(0, 10, 0)
+        val alarm = WakeUpAlarm(2, "CCC", "Gamma", leadKm = 0.0, leadMin = 1)
+        val near = RideEngine(route, EngineOptions(), start, 0).snapshot(start).copy(progressKm = 49.8)
+        assertFalse(WakeUpAlarmEvaluator.shouldTrigger(alarm, route, near, start + 60_001))
+        assertFalse(WakeUpAlarmEvaluator.shouldTrigger(alarm, route, near, null))
+        assertTrue(WakeUpAlarmEvaluator.shouldTrigger(alarm, route, near, start + 60_000))
+        assertFalse(WakeUpAlarmEvaluator.shouldTrigger(alarm.copy(triggered = true), route, near, start))
+        assertTrue(WakeUpAlarmEvaluator.shouldTrigger(alarm, route, near.copy(lastStationIdx = 2), null))
+    }
+
+    @Test
     fun wakeUpAlarm_triggersByDistanceTimeOrCrossing_andFiresOnlyOnce() {
         val start = clock(0, 10, 0)
         val eng = RideEngine(route, EngineOptions(), start, 0)

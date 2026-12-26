@@ -7,7 +7,8 @@ import com.railtrace.app.BuildConfig
 import com.railtrace.app.data.RailRepository
 import com.railtrace.app.data.TrainSummary
 import com.railtrace.app.engine.TrainRoute
-import com.railtrace.app.journey.GeoPoint
+import com.railtrace.app.engine.RouteStop
+import com.railtrace.app.journey.PlatformUpdate
 import com.railtrace.app.journey.JourneyKey
 import com.railtrace.app.journey.JourneyPath
 import com.railtrace.app.journey.Journeys
@@ -15,7 +16,6 @@ import com.railtrace.app.journey.PublicPosition
 import com.railtrace.app.journey.RailNetwork
 import com.railtrace.app.journey.ScheduledJourney
 import com.railtrace.app.journey.TicketJourney
-import com.railtrace.app.journey.locateJourney
 import com.railtrace.app.sync.BackendClient
 import com.railtrace.app.sync.TransportPolicy
 import kotlinx.coroutines.Dispatchers
@@ -29,15 +29,10 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 
-internal data class RailSegment(val a: GeoPoint, val b: GeoPoint)
-
 internal data class FleetState(
     val loading: Boolean = true,
-    val land: List<FloatArray> = emptyList(),
     val catalogVersion: String = "",
-    val journeys: List<ScheduledJourney> = emptyList(),
-    val paths: Map<String, JourneyPath> = emptyMap(),
-    val network: List<RailSegment> = emptyList(),
+    val platforms: List<PlatformUpdate> = emptyList(),
     val reports: Map<String, PublicPosition> = emptyMap(),
     val lastKnown: Map<String, PublicPosition> = emptyMap(),
     val feedStatus: String = "disabled",
@@ -50,14 +45,8 @@ internal data class FindResult(
     val choices: List<ScheduledJourney>,
 )
 
-internal data class FollowJourney(val journey: ScheduledJourney, val route: TrainRoute, val path: JourneyPath?)
-
-internal data class FleetFrame(
-    val startMs: Long = 0L,
-    val trains: List<MapTrain> = emptyList(),
-    val unavailable: Int = 0,
-    val live: Int = 0,
-    val simulated: Int = 0,
+internal data class FollowJourney(val journey: ScheduledJourney, val route: TrainRoute, val path: JourneyPath?,
+    val boardingCode: String? = null, val destinationCode: String? = null,
 )
 
 internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
@@ -71,10 +60,9 @@ internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
         if (viewerCode == code) return
         viewerCode = code
         stop()
-        _fleet.value = _fleet.value.copy(reports = emptyMap(), lastKnown = emptyMap(), feedStatus = "disabled")
+        _fleet.value = FleetState(catalogVersion = _fleet.value.catalogVersion)
         start()
     }
-    private var services = emptyList<TrainSummary>()
     private val _fleet = MutableStateFlow(FleetState())
     val fleet = _fleet.asStateFlow()
     private var job: Job? = null
@@ -83,25 +71,14 @@ internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true) return
         job = viewModelScope.launch {
             try {
-                val land = if (_fleet.value.land.isEmpty()) {
-                    withContext(Dispatchers.IO) { loadWorldLand(getApplication()) }
-                } else _fleet.value.land
-                _fleet.value = _fleet.value.copy(land = land)
                 var lastCatalogCheck = 0L
                 var nextPollAt = 0L
                 while (isActive) {
                     val now = System.currentTimeMillis()
-                    val reload = now - lastCatalogCheck >= 60_000L || services.isEmpty()
-                    val current = _fleet.value
-                    if (reload) {
-                        val (version, catalog) = withContext(Dispatchers.IO) {
-                            val version = repo.meta()["db_version"].orEmpty()
-                            version to if (version == current.catalogVersion && services.isNotEmpty()) services
-                            else repo.scheduledServices()
-                        }
-                        services = catalog
-                        if (version != current.catalogVersion) {
-                            _fleet.value = FleetState(land = land, catalogVersion = version)
+                    if (now - lastCatalogCheck >= 60_000L) {
+                        val version = withContext(Dispatchers.IO) { repo.meta()["db_version"].orEmpty() }
+                        if (version != _fleet.value.catalogVersion) {
+                            _fleet.value = FleetState(catalogVersion = version)
                             nextPollAt = 0L
                         }
                         lastCatalogCheck = now
@@ -117,36 +94,19 @@ internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
                             "limit", "disabled", "viewer_required", "not_enrolled" -> emptyMap()
                             else -> state.reports.filterValues { it.fresh(now) }
                         }
-                        _fleet.value = state.copy(reports = reports, lastKnown = previous + fresh, feedStatus = feed.status)
+                        _fleet.value = state.copy(
+                            reports = reports,
+                            lastKnown = previous + fresh,
+                            feedStatus = feed.status,
+                            platforms = if (feed.status == "ok") feed.platforms else emptyList(),
+                        )
                         nextPollAt = now + when (feed.status) {
                             "ok" -> if (privatePilot) 10_000L else 30_000L
                             "limit", "disabled" -> 300_000L
                             else -> 60_000L
                         }
                     }
-                    val state = _fleet.value
-                    val active = withContext(Dispatchers.Default) {
-                        val fromSchedule = Journeys.active(services, now)
-                        val ids = fromSchedule.map { it.key.id }.toHashSet()
-                        val byNumber = services.associateBy { it.trainNo }
-                        fromSchedule + state.reports.values.mapNotNull { position ->
-                            if (position.tripId in ids || !position.fresh(now) || position.correction) return@mapNotNull null
-                            val parts = position.tripId.split(':')
-                            if (parts.size != 4 || parts[0] != "IN" || parts[1] != "IR") return@mapNotNull null
-                            val service = byNumber[parts[2]] ?: return@mapNotNull null
-                            val date = runCatching { LocalDate.parse(parts[3]) }.getOrNull() ?: return@mapNotNull null
-                            ScheduledJourney(JourneyKey(RailNetwork.IndianRailways, service.trainNo, date), service)
-                        }
-                    }
-                    val needed = active.map { it.service.trainNo }.distinct()
-                    val missing = needed.filterNot(state.paths::containsKey)
-                    val paths = if (missing.isNotEmpty()) withContext(Dispatchers.IO) {
-                        state.paths.filterKeys(needed.toHashSet()::contains) + repo.journeyPaths(missing)
-                    } else state.paths
-                    val rails = if (paths !== state.paths) withContext(Dispatchers.Default) { network(paths.values) }
-                        else state.network
-                    _fleet.value = state.copy(loading = false, journeys = active, paths = paths, network = rails, error = false)
-                    // A running service list can change at a timetable minute boundary.
+                    _fleet.value = _fleet.value.copy(loading = false, error = false)
                     delay(10_000L)
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -155,20 +115,6 @@ internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
                 _fleet.value = _fleet.value.copy(loading = false, error = true)
             }
         }
-    }
-
-    private fun network(paths: Collection<JourneyPath>): List<RailSegment> {
-        val links = LinkedHashSet<RailSegment>()
-        for (path in paths) {
-            val points = path.points
-            for (i in 1 until points.size) {
-                val a = points[i - 1]
-                val b = points[i]
-                if (kotlin.math.abs(a.lat - b.lat) > .95 || kotlin.math.abs(a.lng - b.lng) > 1.15) continue
-                links.add(if (a.lat < b.lat || (a.lat == b.lat && a.lng <= b.lng)) RailSegment(a, b) else RailSegment(b, a))
-            }
-        }
-        return links.toList()
     }
 
     fun stop() {
@@ -182,13 +128,7 @@ internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val today = Instant.ofEpochMilli(now).atZone(network.zone).toLocalDate()
         val active = Journeys.active(listOf(service), now, network)
-        val boardCode = when (ticket?.boardingCode) {
-            "MUV", "BSBS" -> "BNRS"
-            "MGS" -> "DDU"
-            "ALD" -> "PRYJ"
-            "ALY" -> "PRRB"
-            else -> ticket?.boardingCode
-        }
+        val boardCode = ticket?.boardingCode
         val choices = when {
             ticket != null -> Journeys.fromBoardingDate(service, route, ticket.date, boardCode, network)
             journeyDate != null -> {
@@ -216,29 +156,5 @@ internal fun FleetState.currentReport(id: String): PublicPosition? =
         old.copy(expiresMs = old.observedMs)
     }
 
-internal fun FleetState.frame(now: Long, advance: Boolean): FleetFrame {
-    var live = 0
-    var simulated = 0
-    var unavailable = 0
-    val markers = buildList(journeys.size) {
-        for (journey in journeys) {
-            val path = paths[journey.service.trainNo]
-            val report = currentReport(journey.key.id)
-            val location = locateJourney(journey, path, report, catalogVersion, now)
-            if (location.point == null) {
-                if (location.motion?.name != "CANCELLED" && location.motion?.name != "DIVERTED") unavailable++
-            } else {
-                when (location.source) {
-                    com.railtrace.app.journey.PositionSource.SIMULATED -> simulated++
-                    com.railtrace.app.journey.PositionSource.COMMUNITY, com.railtrace.app.journey.PositionSource.RAILWAY -> live++
-                    else -> Unit
-                }
-                val next = if (advance && location.source == com.railtrace.app.journey.PositionSource.ESTIMATED) {
-                    locateJourney(journey, path, report, catalogVersion, now + 1_000L).point
-                } else null
-                add(MapTrain(journey, location, next))
-            }
-        }
-    }
-    return FleetFrame(now, markers, unavailable, live, simulated)
-}
+internal fun FleetState.platformFor(journey: ScheduledJourney, stop: RouteStop, now: Long): String? =
+    platforms.firstOrNull { it.appliesTo(journey, stop, now) }?.number

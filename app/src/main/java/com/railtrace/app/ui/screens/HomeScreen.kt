@@ -63,7 +63,6 @@ import com.railtrace.app.tracking.TrackingController
 import com.railtrace.app.ui.AppViewModel
 import com.railtrace.app.ui.Fmt
 import com.railtrace.app.ui.HomeState
-import com.railtrace.app.ui.components.IndiaVectorNetworkMap
 import com.railtrace.app.ui.components.InstrumentCard
 import com.railtrace.app.ui.components.MonochromeTrainSchematic
 import com.railtrace.app.ui.components.Panel
@@ -136,29 +135,11 @@ fun HomeScreen(
             }
         }
 
-        // Active Ride Monochrome Instrument Hero OR 2D Offline Vector Base
         if (ride != null) {
             item { ActiveRideHeroCard(ride, snap, onOpenLive) }
             item { SearchTriggerBar(onClick = { onFindTrain(null) }) }
         } else {
             item { SearchTriggerBar(onClick = { onFindTrain(null) }) }
-
-            // Flagship 100% Offline 2D Monochrome India Rail Vector Map
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = colors.mapBg,
-                    border = BorderStroke(1.dp, colors.outline),
-                ) {
-                    IndiaVectorNetworkMap(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(276.dp),
-                        onSelectHub = { code -> onFindTrain(code) },
-                    )
-                }
-            }
 
             // Minimalist 2D Architectural Wireframe Train Schematic Card
             item {

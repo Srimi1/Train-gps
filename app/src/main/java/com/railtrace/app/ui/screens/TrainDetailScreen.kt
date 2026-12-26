@@ -79,9 +79,10 @@ fun TrainDetailScreen(
     vm: AppViewModel,
     trainNo: String,
     initialBoardCode: String?,
+    destinationCode: String?,
     onBack: () -> Unit,
     onOpenMap: () -> Unit,
-    onStartRide: (String, Int) -> Unit,
+    onStartRide: (String, Int, Int?) -> Unit,
     activeTrainNo: String?,
     onOpenLive: () -> Unit,
     showMsg: (String) -> Unit,
@@ -94,6 +95,7 @@ fun TrainDetailScreen(
 
     var selected by rememberSaveable(trainNo) { mutableIntStateOf(0) }
     var initializedFromCode by rememberSaveable(trainNo) { mutableStateOf(false) }
+    var alarmIndex by rememberSaveable(trainNo) { mutableStateOf<Int?>(null) }
     var stopFilter by rememberSaveable(trainNo) { mutableStateOf("") }
     var findingNearest by remember { mutableStateOf(false) }
 
@@ -102,6 +104,7 @@ fun TrainDetailScreen(
     // Pre-select boarding station when navigated from Station-to-Station or Ride History
     LaunchedEffect(state.route, initialBoardCode) {
         val route = state.route ?: return@LaunchedEffect
+        if (route.trainNo != trainNo) return@LaunchedEffect
         if (!initializedFromCode && !initialBoardCode.isNullOrBlank()) {
             val idx = route.stops.indexOfFirst { it.code.equals(initialBoardCode, ignoreCase = true) }
             if (idx >= 0) {
@@ -148,6 +151,8 @@ fun TrainDetailScreen(
                 val stops = route.stops
                 val sel = selected.coerceIn(0, stops.lastIndex)
 
+                val validAlarm = alarmIndex?.takeIf { it > sel && stops.getOrNull(it)?.hasTime == true }
+                LaunchedEffect(sel) { if (validAlarm == null) alarmIndex = null }
                 val filteredPairs = remember(stops, stopFilter) {
                     val q = stopFilter.trim()
                     if (q.isEmpty()) {
@@ -330,8 +335,11 @@ fun TrainDetailScreen(
                         OutlinedButton(onClick = onOpenMap, modifier = Modifier.fillMaxWidth()) {
                             Text("Follow on map")
                         }
+                        if (route.trainNo == trainNo && activeTrainNo == null) {
+                            DestinationAlarm(stops, sel, destinationCode, validAlarm) { alarmIndex = it }
+                        }
                         Button(
-                            onClick = { onStartRide(trainNo, sel) },
+                            onClick = { onStartRide(trainNo, sel, validAlarm) },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),

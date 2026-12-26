@@ -2,6 +2,7 @@ package com.railtrace.app.sync
 
 import com.railtrace.app.BuildConfig
 import com.railtrace.app.data.SurveySample
+import com.railtrace.app.journey.PlatformUpdate
 import com.railtrace.app.journey.PositionSource
 import com.railtrace.app.journey.PublicPosition
 import com.railtrace.app.journey.TrainMotion
@@ -35,7 +36,11 @@ class BackendClient(
     val privatePilot: Boolean get() = base.isNotEmpty() && base.endsWith("/rest/v1/rpc")
 
     data class CommunitySample(val atMs: Long, val km: Double, val accuracyM: Double)
-    data class CommunityFeed(val status: String, val positions: List<PublicPosition>)
+    data class CommunityFeed(
+        val status: String,
+        val positions: List<PublicPosition>,
+        val platforms: List<PlatformUpdate> = emptyList(),
+    )
 
     fun communityPositions(catalog: String, viewerCode: String? = null): CommunityFeed {
         if (!TransportPolicy.validVersion(catalog) || base.isBlank()) return CommunityFeed("disabled", emptyList())
@@ -47,7 +52,7 @@ class BackendClient(
             if (code !in 200..299) return CommunityFeed(if (code == 429) "limit" else "unavailable", emptyList())
             val response = JSONObject(text)
             val positions = response.optJSONArray("positions") ?: JSONArray()
-            CommunityFeed(response.optString("status"), (0 until minOf(positions.length(), 1000)).mapNotNull { i ->
+            val updates = (0 until minOf(positions.length(), 1000)).mapNotNull { i ->
                 val row = positions.optJSONObject(i) ?: return@mapNotNull null
                 val source = PositionSource.entries.find { it.name == row.optString("source") }
                     ?.takeIf { it != PositionSource.ESTIMATED && (privatePilot || it != PositionSource.SIMULATED) }
@@ -65,7 +70,19 @@ class BackendClient(
                     row.getString("trip"), catalog, km, source, row.getLong("observed_ms"),
                     row.getLong("expires_ms"), motion, correction,
                 )
-            })
+            }
+            val platforms = response.optJSONArray("platforms") ?: JSONArray()
+            val assignments = (0 until minOf(platforms.length(), 500)).mapNotNull { i ->
+                val row = platforms.optJSONObject(i) ?: return@mapNotNull null
+                if (row.optString("catalog") != catalog || row.optString("source") != "RAILWAY") {
+                    return@mapNotNull null
+                }
+                PlatformUpdate(
+                    row.optString("trip"), row.optString("station"), row.optInt("stop_seq", -1),
+                    row.optString("platform"), row.optLong("observed_ms"), row.optLong("expires_ms"),
+                )
+            }
+            CommunityFeed(response.optString("status"), updates, assignments)
         } catch (_: Exception) {
             CommunityFeed("unavailable", emptyList())
         }

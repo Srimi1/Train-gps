@@ -1,18 +1,33 @@
 # Live rail map and Community GPS
 
-The Map tab opens the interactive Earth. India shows a separate marker for each active passenger journey with usable geometry. Search by train number and origin date or paste ticket text to confirm the dated journey. The selected train opens through the route overview into a 360° miniature view. The existing Home, Search, History and onboard GPS screens are available in the bottom navigation.
+Open **Map** and enter a train number. Choose the origin date for a specific run, or paste ticket text and confirm the journey. Only that train appears. Tap stations on **Map**, scroll the ordered route in **Stations**, or rotate the train in **3D view**. The timeline distinguishes scheduled stops from stations passed without a scheduled halt. All times use IST.
+
+## Ticket PDF and destination alert
+
+1. In **Map**, choose **Ticket PDF or text** and **Open ticket PDF**. Select a text-based ticket of up to 5 MiB and 12 pages. The app reads the first two pages locally, using up to 8,000 characters. It keeps no copy of the PDF and sends no ticket text to the pilot. For scans, locked files or unsupported layouts, enter the train number or paste ticket text.
+2. Check the train, boarding point, destination and departure date. Tap **Follow**. If the destination is absent or ambiguous, choose it manually when you start tracking.
+3. Once aboard, tap **Track onboard & set alarm**. Check your boarding station and confirm a later scheduled stop with **Set 1 min alert**. Use **Track Onboard (GPS)** and allow precise location and notifications. The onboard ride starts now. Selecting a future ticket does not schedule a future ride.
+4. Check the alarm banner. To change the alarm during a ride, open the bell and choose a scheduled stop. Selecting **1 min** turns off the distance trigger. You can also clear the alarm.
+
+The one-time notification uses Android alarm sound and vibration settings. The app checks the delay-adjusted arrival estimate during active tracking, roughly every five seconds. With weak or missing signals the estimate can rely on the timetable. The alert can be early, late or missed if tracking stops, the OS kills the process, notifications are silenced or the train changes route. Keep a backup reminder for important journeys.
 
 ## Interpreting the map
 
-- **Estimated** comes from the offline timetable and route geometry. Dashed or outlined markers and the source label identify an estimate. Scheduled route lines are approximate.
+- **Estimated** comes from the offline timetable and route geometry. Scheduled route lines are approximate.
 - **Live · Passenger GPS** appears after fresh readings from at least three independently enrolled rider devices on the same trip agree. The pilot invitations are how the operator establishes independent devices.
 - **Live · Railway** requires a fresh position from a source that permits redistribution. The operator can write normalized updates to the private railway position table. NTES access and republication rights need to be confirmed separately.
 - **Station stop** and **Holding** use different icons. The community feed can establish that a train stopped. A confirmed railway event establishes a hold. A timetable stop is labeled **Estimated stop**.
 - Missing route geometry, an ambiguous trip or expired live data can leave the current position unavailable. Schedules can miss cancellations, diversions and holiday changes. The 3D scene illustrates the train type and motion. Its platform, scenery and coach count are illustrative.
 
+## Platform information
+
+The pilot shows **Platform unconfirmed** at scheduled stops until an authorized source is connected. Passing stations have no boarding platform. GPS and the illustrated 3D platform cannot identify an assigned platform. Check the station display or announcements before boarding.
+
+The [platform migration](../backend/supabase/migrations/20261226080000_platform_assignments.sql) extends the private pilot read function. Apply it after the GPS migrations and run the [platform tests](../backend/supabase/tests/platform_assignments.sql) in a disposable database. An authorized operator must supply assignments for the correct journey, station and stop sequence. Assignments expire within three minutes. Older feeds without this field continue to work.
+
 ## No-cost development and pilot
 
-The globe uses public-domain Natural Earth 1:110m land v5.1.2. The [original Blender files](../design) export to GLB with `blender -b -t 4 -P tools/build_train_models.py`. The app bundles the map and models and renders them locally using Filament. Rail schedules and station geometry follow the source inventory in [Timetable data](timetable-overlay.md). An importer license covers its code. Obtain permission for the timetable and route dataset before public redistribution.
+The [original Blender files](../design) export to GLB with `blender -b -t 4 -P tools/build_train_models.py`. The app bundles the map and models and renders them locally using Filament. Rail schedules and station geometry follow the source inventory in [Timetable data](timetable-overlay.md). An importer license covers its code. Obtain permission for the timetable and route dataset before public redistribution.
 
 Community GPS is off by default. Use a separate Free Supabase test project or local Postgres and Edge Functions. Apply `002_community_gps.sql` with the database role that owns the migration. Enable Supabase Cron before applying it so the minute cleanup is registered, or register `select public.community_maintain()` every minute afterward. Keep the service role on the server.
 

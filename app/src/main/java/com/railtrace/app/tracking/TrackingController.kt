@@ -276,6 +276,13 @@ object TrackingController {
 
     // ------------------------------------------------------------------ wake-up alarm
 
+    fun canNotifyAlarm(context: Context): Boolean {
+        ensureChannels(context)
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        return manager.areNotificationsEnabled() &&
+            (manager.getNotificationChannel(ALARM_CHANNEL_ID)?.importance ?: 0) > NotificationManager.IMPORTANCE_NONE
+    }
+
     fun setWakeUpAlarm(stopIdx: Int, leadKm: Double, leadMin: Int) {
         val ride = _active.value ?: return
         val stop = ride.route.stops.getOrNull(stopIdx) ?: return
@@ -313,7 +320,7 @@ object TrackingController {
         if (alarm.triggered) return
         val etaMs = eng.expectedArrMs(alarm.stopIdx)
         if (WakeUpAlarmEvaluator.shouldTrigger(alarm, ride.route, snap, etaMs)) {
-            _wakeUpAlarm.value = alarm.copy(triggered = true)
+            if (!_wakeUpAlarm.compareAndSet(alarm, alarm.copy(triggered = true))) return
             fireWakeUpNotification(ride, alarm, snap, etaMs)
         }
     }
@@ -331,18 +338,20 @@ object TrackingController {
             )
             val targetStop = ride.route.stops.getOrNull(alarm.stopIdx)
             val remKm = targetStop?.let { (it.distanceKm - snap.progressKm).coerceAtLeast(0.0) }
+            val near = snap.lastStationIdx < alarm.stopIdx && !snap.arrived
             val body = buildString {
-                append("${ride.trainNo} ${ride.trainName} is approaching ${alarm.stationName} (${alarm.stationCode})")
+                append("Train ${ride.trainNo} · ${alarm.stationName} (${alarm.stationCode})")
                 if (remKm != null && remKm > 0.2) append(" · ${"%.1f".format(Locale.US, remKm)} km away")
-                etaMs?.let { append(" · ETA ${RideText.etaClock(it)}") }
+                etaMs?.let { append(" · Estimated arrival ${RideText.etaClock(it)}") }
             }
             val notif = NotificationCompat.Builder(app, ALARM_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_train)
-                .setContentTitle("Approaching ${alarm.stationName} (${alarm.stationCode})")
+                .setContentTitle(if (near) "You’re near ${alarm.stationName}" else "Check your stop · ${alarm.stationName}")
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setTimeoutAfter(30_000L)
                 .setAutoCancel(true)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setVibrate(longArrayOf(0, 450, 250, 450, 250, 600))
