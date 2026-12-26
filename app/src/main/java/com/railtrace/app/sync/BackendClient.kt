@@ -156,14 +156,26 @@ class BackendClient(
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
     ): Boolean {
         val full = TransportPolicy.downloadUri(base, url, BuildConfig.DEBUG) ?: return false
-        val conn = (full.toURL().openConnection() as HttpURLConnection)
+        var conn = (full.toURL().openConnection() as HttpURLConnection)
         return try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
             conn.setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
             // Public pack files require no credentials. Never forward authorization to a download URL.
-            if (conn.responseCode !in 200..299) return false
+            var code = conn.responseCode
+            if (code in intArrayOf(301, 302, 303, 307, 308)) {
+                val location = conn.getHeaderField("Location") ?: return false
+                val redirectUri = TransportPolicy.isTrustedPackRedirect(location) ?: return false
+                conn.disconnect()
+                conn = (redirectUri.toURL().openConnection() as HttpURLConnection)
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 15_000
+                conn.readTimeout = 60_000
+                conn.setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
+                code = conn.responseCode
+            }
+            if (code !in 200..299) return false
             val contentLength = conn.contentLengthLong.takeIf { it > 0L } ?: expectedBytes
             if (contentLength > maxBytes || (expectedBytes > 0 && contentLength > 0 && contentLength != expectedBytes)) return false
             dest.parentFile?.mkdirs()

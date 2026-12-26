@@ -10,7 +10,9 @@ import java.io.File
 object RailDb {
     private const val ASSET = "db/rail.db"
     private const val OVERLAY = "db/timetable-overlay-2026.12.3.sql"
-    const val BUNDLED_VERSION = "2026.12.3"
+    const val BUNDLED_VERSION = "2026.12.4"
+
+    internal fun requiresBundledOverlay(baseVersion: String?): Boolean = baseVersion == "2026.12.2"
     @Volatile
     private var db: SQLiteDatabase? = null
     @Volatile
@@ -111,17 +113,23 @@ object RailDb {
                 val baseVersion = patched.rawQuery("SELECT value FROM meta WHERE key='db_version'", null).use {
                     if (it.moveToFirst()) it.getString(0) else null
                 }
-                check(baseVersion == "2026.12.2") { "Timetable overlay requires the reviewed base database" }
-                patched.beginTransaction()
-                try {
-                    // SQL is packaged and signed with the APK, not network-provided. No untrusted values.
-                    context.assets.open(OVERLAY).bufferedReader().useLines { lines ->
-                        lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }
-                            .forEach { patched.execSQL(it) }
+                if (requiresBundledOverlay(baseVersion)) {
+                    patched.beginTransaction()
+                    try {
+                        // SQL is packaged and signed with the APK, not network-provided. No untrusted values.
+                        context.assets.open(OVERLAY).bufferedReader().useLines { lines ->
+                            lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }
+                                .forEach { patched.execSQL(it) }
+                        }
+                        patched.setTransactionSuccessful()
+                    } finally {
+                        patched.endTransaction()
                     }
-                    patched.setTransactionSuccessful()
-                } finally {
-                    patched.endTransaction()
+                } else {
+                    check(
+                        baseVersion != null && TransportPolicy.validVersion(baseVersion) &&
+                            (baseVersion == BUNDLED_VERSION || TransportPolicy.newerThan(baseVersion, BUNDLED_VERSION))
+                    ) { "Unexpected bundled database version: $baseVersion" }
                 }
             } finally {
                 patched.close()

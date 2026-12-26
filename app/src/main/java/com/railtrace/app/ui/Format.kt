@@ -9,10 +9,10 @@ import kotlin.math.roundToInt
 /** Category filters matching the actual `trains.type` codes inside `rail.db`. */
 enum class TrainCategoryFilter(val label: String) {
     ALL("All"),
-    PREMIUM("Rajdhani / Shatabdi"),
+    PREMIUM("Vande Bharat / Rajdhani"),
     SUPERFAST("Superfast"),
     EXPRESS("Express"),
-    PASSENGER("Passenger"),
+    PASSENGER("Passenger / Local"),
     FAVORITES("Favorites"),
     ;
 
@@ -21,10 +21,10 @@ enum class TrainCategoryFilter(val label: String) {
         if (this == FAVORITES) return favorites.contains(train.trainNo)
         val t = train.type.trim().uppercase(Locale.US)
         return when (this) {
-            PREMIUM -> t in setOf("RAJ", "SHTB", "JSHTB", "DRNT")
-            SUPERFAST -> t in setOf("SF", "SKR", "GR")
-            EXPRESS -> t in setOf("EXP", "MAIL")
-            PASSENGER -> t in setOf("PASS", "MEMU", "DEMU", "HYD", "DEL", "KLKT", "TOY", "")
+            PREMIUM -> t in setOf("VB", "VBS", "NAMO", "RAJ", "SHTB", "JSHTB", "DRNT", "TEJ", "GTM")
+            SUPERFAST -> t in setOf("SF", "AB", "SKR", "GR", "HUM", "ANT", "SUV", "YUVA")
+            EXPRESS -> t in setOf("EXP", "MAIL", "SPL")
+            PASSENGER -> t in setOf("PASS", "SUB", "MEMU", "DEMU", "EMU", "HYD", "DEL", "KLKT", "TOY", "")
             ALL, FAVORITES -> true
         }
     }
@@ -32,6 +32,9 @@ enum class TrainCategoryFilter(val label: String) {
 
 /** Formatting helpers shared across screens. */
 object Fmt {
+    val WEEKDAY_LETTERS: List<String> = listOf("M", "T", "W", "T", "F", "S", "S")
+    val WEEKDAY_SHORT: List<String> = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
     /** Epoch ms → Indian Railways clock (IST). */
     fun clock(ms: Long?): String =
         if (ms == null) "--:--" else SimpleDateFormat("HH:mm", Locale.getDefault()).apply { timeZone = java.util.TimeZone.getTimeZone("Asia/Kolkata") }.format(Date(ms))
@@ -93,7 +96,29 @@ object Fmt {
 
     fun date(ms: Long): String = SimpleDateFormat("d MMM yyyy, HH:mm", Locale.getDefault()).format(Date(ms))
 
+    /** Compact human label for a 7-bit Mon=1..Sun=64 running-days bitmask. */
+    fun runDaysShort(mask: Int?): String {
+        if (mask == null) return ""
+        val m = mask and 0x7F
+        if (m == 0) return ""
+        if (m == 0x7F) return "Daily"
+        val active = (0..6).filter { (m and (1 shl it)) != 0 }
+        if (active.size == 6) {
+            val missingIdx = (0..6).first { (m and (1 shl it)) == 0 }
+            return "Ex ${WEEKDAY_SHORT[missingIdx]}"
+        }
+        if (m == 0x1F) return "Mon–Fri"
+        if (m == 0x60) return "Sat, Sun"
+        return active.joinToString(", ") { WEEKDAY_SHORT[it] }
+    }
+
     fun categoryLabel(type: String): String = when (type.trim().uppercase(Locale.US)) {
+        "VB" -> "Vande Bharat"
+        "VBS" -> "VB Sleeper"
+        "NAMO" -> "Namo Bharat"
+        "AB" -> "Amrit Bharat"
+        "TEJ" -> "Tejas"
+        "GTM" -> "Gatimaan"
         "RAJ" -> "Rajdhani"
         "SHTB" -> "Shatabdi"
         "JSHTB" -> "Jan Shatabdi"
@@ -101,11 +126,18 @@ object Fmt {
         "SF" -> "Superfast"
         "SKR" -> "Sampark Kranti"
         "GR" -> "Garib Rath"
+        "HUM" -> "Humsafar"
+        "ANT" -> "Antyodaya"
+        "SUV" -> "Suvidha"
+        "YUVA" -> "Yuva"
         "EXP" -> "Express"
         "MAIL" -> "Mail"
+        "SPL" -> "Special"
         "PASS" -> "Passenger"
+        "SUB" -> "Suburban"
         "MEMU" -> "MEMU"
         "DEMU" -> "DEMU"
+        "EMU" -> "EMU"
         "TOY" -> "Heritage"
         "HYD" -> "MMTS"
         "DEL" -> "Suburban"

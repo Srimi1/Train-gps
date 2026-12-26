@@ -28,7 +28,22 @@ data class TrainSummary(
     val nStops: Int,
     /** When populated from a station-to-station search, indicates the stop index to pre-select. */
     val boardStationCode: String? = null,
-)
+    /** 7-bit running-days mask (Mon=1 .. Sun=64, 127=Daily), or null if unknown / older DB pack. */
+    val runDaysMask: Int? = null,
+) {
+    val isDaily: Boolean
+        get() = runDaysMask == null || (runDaysMask and 0x7F) == 0x7F
+
+    /** Checks whether the train operates on [isoDayOfWeek] (1 = Monday .. 7 = Sunday). */
+    fun runsOnIsoDay(isoDayOfWeek: Int): Boolean {
+        val m = runDaysMask ?: return true
+        val masked = m and 0x7F
+        if (masked == 0 || isoDayOfWeek !in 1..7) return true
+        return (masked and (1 shl (isoDayOfWeek - 1))) != 0
+    }
+
+    fun runsOn(date: java.time.LocalDate): Boolean = runsOnIsoDay(date.dayOfWeek.value)
+}
 
 data class StationSummary(
     val code: String,
@@ -71,8 +86,33 @@ private fun Cursor.dblOrNull(i: Int): Double? = if (isNull(i)) null else getDoub
 /** Queries against the bundled read-only database. All functions block; call off the main thread. */
 class RailRepository(context: Context) {
     private val app = context.applicationContext
+    @Volatile
+    private var cachedSchemaPath: String? = null
+    @Volatile
+    private var cachedHasRunDays: Boolean = false
 
     private fun db() = RailDb.get(app)
+
+    private fun hasRunDays(d: android.database.sqlite.SQLiteDatabase): Boolean {
+        val p = d.path
+        if (p != null && p == cachedSchemaPath) return cachedHasRunDays
+        var found = false
+        d.rawQuery("PRAGMA table_info(trains)", null).use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(1).equals("run_days", ignoreCase = true)) {
+                    found = true
+                    break
+                }
+            }
+        }
+        cachedSchemaPath = p
+        cachedHasRunDays = found
+        return found
+    }
+
+    private fun summaryColumns(d: android.database.sqlite.SQLiteDatabase): String =
+        "train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
+            "dep_clock,arr_clock,n_stops," + if (hasRunDays(d)) "run_days" else "NULL"
 
     fun meta(): Map<String, String> {
         val out = LinkedHashMap<String, String>()
@@ -85,9 +125,9 @@ class RailRepository(context: Context) {
     fun searchTrains(query: String, limit: Int = 80): List<TrainSummary> {
         val q = canonicalStationCode(query.trim().uppercase())
         if (q.isEmpty()) return emptyList()
+        val d = db()
         val esc = escapeLike(q)
-        val sql = "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
-            "dep_clock,arr_clock,n_stops FROM trains " +
+        val sql = "SELECT ${summaryColumns(d)} FROM trains " +
             "WHERE train_no LIKE ? ESCAPE '\\' OR UPPER(name) LIKE ? ESCAPE '\\' " +
             "OR UPPER(from_code) = ? OR UPPER(to_code) = ? " +
             "ORDER BY CASE WHEN train_no = ? THEN 0 WHEN train_no LIKE ? ESCAPE '\\' THEN 1 " +
@@ -95,7 +135,7 @@ class RailRepository(context: Context) {
             "LIMIT ?"
         val args = arrayOf("$esc%", "%$esc%", q, q, q, "$esc%", q, q, limit.toString())
         val out = ArrayList<TrainSummary>()
-        db().rawQuery(sql, args).use { c ->
+        d.rawQuery(sql, args).use { c ->
             while (c.moveToNext()) out.add(readSummary(c))
         }
         return out
@@ -103,11 +143,11 @@ class RailRepository(context: Context) {
 
     /** A curated starter list shown on the search screen before the user types anything. */
     fun browseTrains(limit: Int = 60): List<TrainSummary> {
+        val d = db()
         val out = ArrayList<TrainSummary>()
-        db().rawQuery(
-            "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
-                "dep_clock,arr_clock,n_stops FROM trains " +
-                "ORDER BY CASE type WHEN 'Raj' THEN 0 WHEN 'Shtb' THEN 1 WHEN 'Drnt' THEN 2 WHEN 'SF' THEN 3 WHEN 'Exp' THEN 4 ELSE 5 END, " +
+        d.rawQuery(
+            "SELECT ${summaryColumns(d)} FROM trains " +
+                "ORDER BY CASE type WHEN 'VB' THEN 0 WHEN 'Raj' THEN 1 WHEN 'Shtb' THEN 2 WHEN 'Drnt' THEN 3 WHEN 'SF' THEN 4 WHEN 'Exp' THEN 5 ELSE 6 END, " +
                 "name COLLATE NOCASE LIMIT ?",
             arrayOf(limit.toString()),
         ).use { c ->
@@ -119,11 +159,11 @@ class RailRepository(context: Context) {
     /** Fetches TrainSummary entries for a list of train numbers preserving input order. */
     fun trainsByNumbers(trainNos: List<String>): List<TrainSummary> {
         if (trainNos.isEmpty()) return emptyList()
+        val d = db()
         val placeholders = trainNos.joinToString(",") { "?" }
         val byNo = HashMap<String, TrainSummary>(trainNos.size)
-        db().rawQuery(
-            "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
-                "dep_clock,arr_clock,n_stops FROM trains WHERE train_no IN ($placeholders)",
+        d.rawQuery(
+            "SELECT ${summaryColumns(d)} FROM trains WHERE train_no IN ($placeholders)",
             trainNos.toTypedArray(),
         ).use { c ->
             while (c.moveToNext()) {
@@ -164,7 +204,7 @@ class RailRepository(context: Context) {
     }
 
     private fun popularStations(): List<StationSummary> {
-        val majors = arrayOf("NDLS", "MMCT", "CSMT", "HWH", "MAS", "SBC", "SBC", "PUNE", "ADI", "BRC", "SC", "JP", "LKO", "CNB", "PNBE", "BPL")
+        val majors = arrayOf("NDLS", "MMCT", "CSMT", "HWH", "MAS", "SBC", "PUNE", "ADI", "BRC", "SC", "JP", "LKO", "CNB", "PNBE", "BPL")
             .distinct()
         val placeholders = majors.joinToString(",") { "?" }
         val byCode = HashMap<String, StationSummary>()
@@ -189,12 +229,15 @@ class RailRepository(context: Context) {
 
     /**
      * Indexed station-to-station train lookup using `idx_stops_station` on `train_stops`.
-     * Computes segment-accurate departure/arrival clocks, segment distance, duration, and stop count.
+     * Computes segment-accurate departure/arrival clocks, segment distance, duration, stop count,
+     * and running-days bitmask shifted to the boarding station's journey day.
      */
     fun trainsBetweenStations(fromCode: String, toCode: String, limit: Int = 120): List<TrainSummary> {
         val from = canonicalStationCode(fromCode.trim().uppercase())
         val to = canonicalStationCode(toCode.trim().uppercase())
         if (from.isEmpty() || to.isEmpty() || from == to) return emptyList()
+        val d = db()
+        val runDaysExpr = if (hasRunDays(d)) "t.run_days" else "NULL"
 
         val sql = "SELECT t.train_no, t.name, t.type, " +
             "a.station_code, COALESCE(sa.name, a.station_code), " +
@@ -203,7 +246,8 @@ class RailRepository(context: Context) {
             "a.distance_km, b.distance_km, a.stop_seq, b.stop_seq, " +
             "(SELECT COUNT(*) FROM train_stops t2 WHERE t2.train_no=t.train_no " +
             "AND t2.stop_seq BETWEEN a.stop_seq AND b.stop_seq " +
-            "AND (t2.arr_min IS NOT NULL OR t2.dep_min IS NOT NULL)) " +
+            "AND (t2.arr_min IS NOT NULL OR t2.dep_min IS NOT NULL)), " +
+            "$runDaysExpr " +
             "FROM train_stops a " +
             "JOIN train_stops b ON a.train_no = b.train_no AND a.stop_seq < b.stop_seq " +
             "JOIN trains t ON t.train_no = a.train_no " +
@@ -216,7 +260,7 @@ class RailRepository(context: Context) {
             "LIMIT ?"
 
         val out = ArrayList<TrainSummary>()
-        db().rawQuery(sql, arrayOf(from, to, limit.toString())).use { c ->
+        d.rawQuery(sql, arrayOf(from, to, limit.toString())).use { c ->
             while (c.moveToNext()) {
                 val originDep = c.getInt(7)
                 val segDepRel = c.intOrNull(8) ?: c.intOrNull(9) ?: 0
@@ -226,6 +270,8 @@ class RailRepository(context: Context) {
                 val segDuration = (segArrRel - segDepRel).coerceAtLeast(0)
                 val segDist = (c.getDouble(13) - c.getDouble(12)).coerceAtLeast(0.0)
                 val segStops = c.getInt(16).coerceAtLeast(2)
+                val boardDayOffset = (originDep.coerceAtLeast(0) + segDepRel) / 1440
+                val boardRunDays = shiftRunDaysMask(c.intOrNull(17), boardDayOffset)
 
                 out.add(
                     TrainSummary(
@@ -242,6 +288,7 @@ class RailRepository(context: Context) {
                         arrClock = segArrClock,
                         nStops = segStops,
                         boardStationCode = from,
+                        runDaysMask = boardRunDays,
                     ),
                 )
             }
@@ -274,14 +321,14 @@ class RailRepository(context: Context) {
         depClock = c.getInt(9),
         arrClock = c.getInt(10),
         nStops = c.getInt(11),
+        runDaysMask = if (c.columnCount > 12) c.intOrNull(12) else null,
     )
 
     fun trainDetail(trainNo: String): Pair<TrainSummary, TrainRoute>? {
         val d = db()
         var summary: TrainSummary? = null
         d.rawQuery(
-            "SELECT train_no,name,type,from_code,from_name,to_code,to_name,distance_km,duration_min," +
-                "dep_clock,arr_clock,n_stops FROM trains WHERE train_no = ?",
+            "SELECT ${summaryColumns(d)} FROM trains WHERE train_no = ?",
             arrayOf(trainNo),
         ).use { c -> if (c.moveToFirst()) summary = readSummary(c) }
         val s = summary ?: return null
@@ -365,6 +412,16 @@ class RailRepository(context: Context) {
                 }
             }
             return if (bestIdx >= 0) bestIdx to bestKm else null
+        }
+
+        /** Shifts an origin Mon=1..Sun=64 running-days bitmask by [dayOffset] journey days. */
+        fun shiftRunDaysMask(mask: Int?, dayOffset: Int): Int? {
+            if (mask == null) return null
+            val m = mask and 0x7F
+            if (m == 0 || m == 0x7F) return m
+            val shift = Math.floorMod(dayOffset, 7)
+            if (shift == 0) return m
+            return ((m shl shift) or (m ushr (7 - shift))) and 0x7F
         }
 
         fun haversineKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {

@@ -219,6 +219,7 @@ fun AppRoot(
                         initialQuery = pendingSearchQuery,
                         onInitialQueryConsumed = { pendingSearchQuery = null },
                         onOpenTrain = { trainNo, boardCode -> push(AppScreen.Detail(trainNo, boardCode)) },
+                        showMsg = showMsg,
                     )
 
                     AppScreen.History -> RideHistoryScreen(

@@ -130,10 +130,19 @@ function validPackVersion(version: string): boolean {
 function validPackUrl(value: string): boolean {
   try {
     const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash || url.search) {
+      return false;
+    }
     const origin = new URL(Deno.env.get("SUPABASE_URL") || "");
-    return url.protocol === "https:" && url.origin === origin.origin &&
-      !url.username && !url.password && !url.hash &&
+    const sameOriginDbPack =
+      url.origin === origin.origin &&
       url.pathname.startsWith("/storage/v1/object/public/db-packs/");
+    const officialGithubDbPack =
+      url.origin === "https://github.com" &&
+      /^\/Srimi1\/Train-gps\/releases\/download\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\.db$/.test(
+        url.pathname,
+      );
+    return sameOriginDbPack || officialGithubDbPack;
   } catch { return false; }
 }
 

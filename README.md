@@ -32,11 +32,11 @@
 
 ---
 
-RailTrace tracks your onboard train journey across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a bundled offline timetable and cell-tower SQLite database (**5,208+ trains · 8,990 stations · 417,080 stops · 1,679,298 cell towers**, patched on-device to **`2026.12.3`**).
+RailTrace tracks your onboard train journey across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a bundled offline timetable and cell-tower SQLite database (**9,285+ trains · 9,621 stations · 183,443 halting stops (627,787 route nodes) · 1,679,298 cell towers**, catalog **`2026.12.4`**).
 
 Built as a stark **Black & White Monochrome 2D Architectural Instrument** anchored on 100% offline 2D vector cartography — with **zero internet required, zero mandatory login, zero ads, zero analytics, and zero `READ_PHONE_STATE` permission**.
 
-> **Honesty & Accuracy Note**: RailTrace runs strictly on-device and does **not** connect to NTES or a live railway control-room feed. When GPS is unavailable, cell or timetable estimates are explicitly labeled. Bundled overlay `2026.12.3` refreshes `15126` (Patna–Banaras), `12791` (Secunderabad–Danapur), and `BNRS`/`DDU`/`PRYJ`/`PRRB` station aliases. See [`docs/TRACKING_LIMITATIONS.md`](docs/TRACKING_LIMITATIONS.md), [`docs/timetable-overlay.md`](docs/timetable-overlay.md), and [`SECURITY.md`](SECURITY.md).
+> **Honesty & Accuracy Note**: RailTrace runs strictly on-device and does **not** connect to NTES or a live railway control-room feed. When GPS is unavailable, cell or timetable estimates are explicitly labeled. Bundled catalog `2026.12.4` includes current Vande Bharat, Amrit Bharat, and Namo Bharat services with 7-day `run_days` operating masks, plus verified `15126` (Patna–Banaras), `12791` (Secunderabad–Danapur), and `BNRS`/`DDU`/`PRYJ`/`PRRB` station aliases. See [`docs/TRACKING_LIMITATIONS.md`](docs/TRACKING_LIMITATIONS.md), [`docs/timetable-overlay.md`](docs/timetable-overlay.md), and [`SECURITY.md`](SECURITY.md).
 
 ---
 
@@ -81,7 +81,7 @@ Designed from scratch around our **100% Offline 2D Vector Map** aesthetic ([`DES
     <td align="center" width="20%">
       <img src="docs/media/screen-search-s2s.jpg" alt="Station-to-Station Search" width="100%" /><br />
       <strong>4. Station-to-Station</strong><br />
-      <sub>Instant offline From → To search across 5,208 trains & favorites</sub>
+      <sub>Instant offline From → To search across 9,285 trains, travel days & favorites</sub>
     </td>
     <td align="center" width="20%">
       <img src="docs/media/screen-white-daylight.jpg" alt="Stark White Monochrome Daylight Theme" width="100%" /><br />
@@ -125,12 +125,12 @@ flowchart TD
         MANUAL["User Manual Anchor<br/>'Reached Next Stop' / Station Picker"]
     end
 
-    subgraph LOCALDB["Bundled Offline SQLite (93.3 MB + 2026.12.3 Overlay)"]
-        RAILDB["rail.db + timetable-overlay-2026.12.3.sql<br/>5,208+ Trains · 8,990 Stations<br/>417,080 Stops · 1,679,298 Cell Towers"]
+    subgraph LOCALDB["Bundled Offline SQLite (101.3 MB · Catalog 2026.12.4)"]
+        RAILDB["rail.db (v2026.12.4)<br/>9,285 Trains · 9,621 Stations · run_days<br/>183,443 Halts (627,787 Nodes) · 1,679,298 Cell Towers"]
         USERDB["user.db (Schema v2)<br/>Ride History · Crossings<br/>Favorites · Survey Queue"]
     end
 
-    subgraph ENGINE["Pure-Kotlin RideEngine (26/26 JVM Tests)"]
+    subgraph ENGINE["Pure-Kotlin RideEngine (27/27 JVM Tests)"]
         SNAP["GPS Polyline Snapper<br/>Feasible Corridor Bounds · Teleport Rejection<br/>Smoothed km/h & Proximity Arrival"]
         MATCH["Cell Tower Matcher<br/>Score = (0.55·sDist + 0.25·sSeq + 0.20·sTime) × sKey"]
         DELAY["Rolling Median Delay<br/>Last 5 crossings / 9-sample window<br/>Local Midnight Rebase"]
@@ -190,7 +190,7 @@ flowchart TD
 | --- | --- |
 | **Monochrome 2D Design** | 4 original themes in Settings (**Obsidian** dark default, **White** daylight, **OLED** pure black, **System**), flat `1dp` hairlines, tabular numerals (`tnum`), reduced-motion compliant monochrome Lottie & CAD wireframe art |
 | **Live Ride (`Timeline` · `2D Vector Map`)** | Explicit status header (`GPS FIX` / `ESTIMATED` / `SIGNAL STALE` / `TIMETABLE ONLY`), 60fps wireframe locomotive halted when speed `< 2 km/h`, proportional live train marker, collapsible passed stops, offline 2D vector polyline with India backdrop, scale bar, compass & GPS accuracy ring |
-| **Discovery & Timetable (`2026.12.3`)** | Instant **Train Search** + indexed **Station-to-Station** (`From → To`) search with `BNRS`/`DDU`/`PRYJ`/`PRRB` station alias resolution, passing-node filtering, persisted Favorites, Recent Searches, `Day N` stop timelines, and **1-tap Nearest Station (GPS)** |
+| **Discovery & Timetable (`2026.12.4`)** | Instant **Train Search** across **9,285 passenger trains** (including Vande Bharat, Amrit Bharat & Namo Bharat) + indexed **Station-to-Station** (`From → To`) search with 7-day IST travel-date `run_days` checks, `M T W T F S S` weekday chips, `BNRS`/`DDU`/`PRYJ`/`PRRB` station alias resolution, passing-node filtering, persisted Favorites, Recent Searches, `Day N` stop timelines, **1-tap Nearest Station (GPS)**, and empty-state OTA pack checks |
 | **Reliability & History** | Foreground notification with live progress bar + deep-link tap + `"Reached <next>"` action, first-run onboarding + OEM battery shortcut, full **Ride History** with station-by-station crossing logs & `"Track Again"` |
 | **Hardened Optional Cloud Sync** | Fail-closed HTTPS (`TransportPolicy`), endpoint-bound opt-in survey sharing (OFF by default, ~110m rounded coordinates), `PRAGMA quick_check(1)` + schema + SHA-256 verified OTA `rail.db` packs, and default-deny exact HTTPS CORS on both backends |
 
@@ -203,10 +203,11 @@ flowchart TD
 - **Android SDK** (platform **API 36**, `minSdk 26`)
 
 ```bash
-# 1. Run pure-JVM unit tests (26 tests: RideEngineTest + RailTraceV2Test + TransportPolicyTest)
+# 1. Run pure-JVM unit tests (27 tests: RideEngineTest + RailTraceV2Test + TransportPolicyTest)
 ./gradlew --no-daemon :app:testDebugUnitTest
 
-# 2. Run timetable overlay integrity test & backend security/CORS tests (12 tests)
+# 2. Run timetable pipeline, catalog integrity & backend security/CORS tests
+python3 tools/test_import_railpull.py
 python3 tools/test_timetable_overlay.py
 node --test backend/worker/test/*.test.mjs
 
@@ -269,7 +270,7 @@ RailTrace works 100% standalone without any server. When configured with a publi
 ```text
 Train-gps/
 ├── DESIGN.md                           Original Monochrome 2D Architectural design system
-├── CHANGELOG.md                        Release history (v2.1.0, v2.0.0 & v1.0.0)
+├── CHANGELOG.md                        Release history (v2.2.0, v2.1.0, v2.0.0 & v1.0.0)
 ├── CONTRIBUTING.md                     Offline-first rules, dev setup & PR checklist
 ├── SECURITY.md                         Privacy guarantees, RLS model & vulnerability reporting
 ├── docs/media/                         Monochrome 2D hero, 5 UI screens, animated GIF & HD MP4
@@ -279,16 +280,16 @@ Train-gps/
 │   ├── ISSUE_TEMPLATE/                 Bug report & feature request templates
 │   └── PULL_REQUEST_TEMPLATE.md        PR verification checklist
 ├── app/
-│   ├── build.gradle.kts                v2.1.0 · compileSdk 36 · Compose BOM · lottie-compose 6.7.1
+│   ├── build.gradle.kts                v2.2.0 · compileSdk 36 · Compose BOM · lottie-compose 6.7.1
 │   ├── proguard-rules.pro              R8 keep rules for Lottie, org.json & data models
 │   └── src/
-│       ├── main/assets/db/rail.db      Bundled offline SQLite DB (v2026.12.2 · 93.3 MB)
+│       ├── main/assets/db/rail.db      Bundled offline SQLite DB (v2026.12.4 · 101.3 MB)
 │       ├── main/res/raw/               Pure monochrome vector Lottie stroke animations
 │       ├── main/java/com/railtrace/app/
 │       │   ├── data/                   RailDb, RailRepository, Settings, UserDb (v2)
 │       │   ├── engine/                 RideEngine (pure Kotlin), EngineModels, WakeUpAlarmEvaluator
 │       │   ├── telephony/              CellReader, CellMonitor, GpsMonitor
-│       │   ├── sync/                   BackendClient, SurveyUploader, PackUpdater
+│       │   ├── sync/                   BackendClient, SurveyUploader, PackUpdater, TransportPolicy
 │       │   ├── tracking/               TrackingController, TrainTrackingService, RideText
 │       │   └── ui/
 │       │       ├── theme/              Color (Obsidian/White/OLED), Typography (tnum), RailTraceTheme
@@ -298,12 +299,15 @@ Train-gps/
 │       │       │                       RailComponents, RailMotion
 │       │       └── screens/            Home, Search, TrainDetail, LiveRide, RideHistory, Settings, Debug
 │       └── test/java/com/railtrace/app/
-│           ├── engine/RideEngineTest.kt (15 JVM unit tests)
-│           └── RailTraceV2Test.kt       (4 JVM unit tests)
+│       │   ├── engine/RideEngineTest.kt (19 JVM unit tests)
+│       │   ├── sync/TransportPolicyTest.kt (3 JVM unit tests)
+│       │   └── RailTraceV2Test.kt       (5 JVM unit tests)
 ├── backend/
 │   ├── supabase/                       Postgres migration + RLS + Storage + railtrace-api Edge Function
 │   └── worker/                         Legacy Cloudflare Worker + D1 (preserved)
 └── tools/
+    ├── import_railpull.py              Normalize railpull / ETI2 NTES schedules + run_days
+    ├── build_db.py                     Compile offline SQLite rail.db & reuse cell_towers
     ├── aggregate_surveys.py            Admin sample export → survey CSV
     └── publish_pack.py                 Publish SHA-256 verified OTA rail.db packs
 ```
@@ -316,5 +320,6 @@ Train-gps/
 - **Security & Privacy**: See [`SECURITY.md`](SECURITY.md) for permission details, RLS guarantees, and disclosure instructions.
 - **License**: Apache License 2.0 ([`LICENSE`](LICENSE)).
 - **Open-Data Attributions**:
-  - Timetable & station data: [DataMeet Indian Railways](https://github.com/datameet/railways) (CC BY-SA)
+  - Timetable schedules & running days: compiled from public Indian Railways schedules via [`railpull`](https://github.com/shwetankg07/railpull) / [`RailRaag`](https://github.com/shwetankg07/RailRaag) (MIT)
+  - Station coordinates & corridor geometry: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL) & [DataMeet Indian Railways](https://github.com/datameet/railways) (CC0 / CC BY-SA)
   - Cell-tower location datasets: [OpenCelliD](https://opencellid.org/) (CC BY-SA 4.0) & Mozilla Location Service (CC0)

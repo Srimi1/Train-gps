@@ -307,6 +307,8 @@ fun TrainDetailScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 18.dp, vertical = 12.dp),
                     ) {
+                        val haltOrdinal = stops.take(sel + 1).count { it.hasTime }.coerceAtLeast(1)
+                        val haltTotal = stops.count { it.hasTime }.coerceAtLeast(1)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 Modifier
@@ -316,7 +318,7 @@ fun TrainDetailScreen(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                "Boarding at ${stops[sel].name} (${stops[sel].code}) · stop ${sel + 1} of ${stops.size}",
+                                "Boarding at ${stops[sel].name} (${stops[sel].code}) · stop $haltOrdinal of $haltTotal",
                                 style = MaterialTheme.typography.bodySmall.tabular(),
                                 color = colors.muted,
                                 maxLines = 1,
@@ -345,6 +347,7 @@ fun TrainDetailScreen(
 @Composable
 private fun TrainSummaryHeaderCard(s: TrainSummary) {
     val colors = RailTheme.colors
+    val todayIst = remember { java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")) }
     Panel(contentPadding = 16.dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TrainNumberBadge(s.trainNo)
@@ -358,6 +361,10 @@ private fun TrainSummaryHeaderCard(s: TrainSummary) {
         }
         Spacer(Modifier.height(6.dp))
         Text(s.name, style = MaterialTheme.typography.titleLarge, color = colors.onBg)
+        if (s.runDaysMask != null && (s.runDaysMask and 0x7F) != 0) {
+            Spacer(Modifier.height(10.dp))
+            RunDaysChipsRow(mask = s.runDaysMask, todayIst = todayIst)
+        }
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -406,6 +413,63 @@ private fun TrainSummaryHeaderCard(s: TrainSummary) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RunDaysChipsRow(mask: Int, todayIst: java.time.LocalDate) {
+    val colors = RailTheme.colors
+    val todayIdx = todayIst.dayOfWeek.value - 1 // 0 = Mon .. 6 = Sun
+    val runsToday = (mask and (1 shl todayIdx)) != 0
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Fmt.WEEKDAY_LETTERS.forEachIndexed { idx, letter ->
+            val active = (mask and (1 shl idx)) != 0
+            val isToday = idx == todayIdx
+            Surface(
+                modifier = Modifier.size(24.dp),
+                shape = RoundedCornerShape(6.dp),
+                color = when {
+                    active && isToday -> colors.amber
+                    active -> colors.amberContainer
+                    else -> colors.surface2
+                },
+                border = BorderStroke(
+                    width = if (isToday) 1.5.dp else 1.dp,
+                    color = when {
+                        active -> colors.amber.copy(alpha = if (isToday) 1f else 0.55f)
+                        isToday -> colors.muted
+                        else -> colors.outline
+                    },
+                ),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        letter,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                        ),
+                        color = when {
+                            active && isToday -> colors.onAmber
+                            active -> colors.amber
+                            else -> colors.muted.copy(alpha = 0.45f)
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = if (runsToday) Fmt.runDaysShort(mask) else "${Fmt.runDaysShort(mask)} · Not today",
+            style = MaterialTheme.typography.labelSmall.tabular(),
+            color = if (runsToday) colors.muted else colors.red,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

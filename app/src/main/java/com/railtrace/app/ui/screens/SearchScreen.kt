@@ -25,11 +25,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.Train
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -38,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,10 +64,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.railtrace.app.R
+import com.railtrace.app.data.RailDb
 import com.railtrace.app.data.StationSummary
 import com.railtrace.app.data.TrainSummary
 import com.railtrace.app.ui.AppViewModel
 import com.railtrace.app.ui.Fmt
+import com.railtrace.app.ui.PackProgressState
 import com.railtrace.app.ui.TrainCategoryFilter
 import com.railtrace.app.ui.components.Panel
 import com.railtrace.app.ui.components.Pill
@@ -75,6 +80,10 @@ import com.railtrace.app.ui.components.TrainNumberBadge
 import com.railtrace.app.ui.theme.RailTheme
 import com.railtrace.app.ui.theme.tabular
 import kotlinx.coroutines.delay
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun SearchScreen(
@@ -82,8 +91,11 @@ fun SearchScreen(
     initialQuery: String?,
     onInitialQueryConsumed: () -> Unit,
     onOpenTrain: (trainNo: String, boardCode: String?) -> Unit,
+    showMsg: (String) -> Unit = {},
 ) {
     val colors = RailTheme.colors
+    val homeState by vm.home.collectAsStateWithLifecycle()
+    val packProgress by vm.packProgress.collectAsStateWithLifecycle()
     val trainResults by vm.search.collectAsStateWithLifecycle()
     val searchingTrains by vm.searching.collectAsStateWithLifecycle()
     val betweenResults by vm.betweenResults.collectAsStateWithLifecycle()
@@ -93,12 +105,19 @@ fun SearchScreen(
     var mode by rememberSaveable { mutableIntStateOf(0) } // 0 = Train Search, 1 = Station-to-Station
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf(TrainCategoryFilter.ALL) }
+    var selectedDateOffset by rememberSaveable { mutableIntStateOf(0) }
 
     var fromCode by rememberSaveable { mutableStateOf("") }
     var fromName by rememberSaveable { mutableStateOf("") }
     var toCode by rememberSaveable { mutableStateOf("") }
     var toName by rememberSaveable { mutableStateOf("") }
     var pickingStationSlot by remember { mutableStateOf<String?>(null) } // "from" or "to"
+
+    val todayIst = remember { LocalDate.now(ZoneId.of("Asia/Kolkata")) }
+    val selectedDate = remember(todayIst, selectedDateOffset) {
+        todayIst.plusDays(selectedDateOffset.coerceIn(0, 6).toLong())
+    }
+    val catalogVersion = homeState.dbVersion.ifBlank { RailDb.BUNDLED_VERSION }
 
     LaunchedEffect(initialQuery) {
         if (initialQuery != null) {
@@ -126,6 +145,9 @@ fun SearchScreen(
     val filtered = remember(rawList, category, favorites) {
         rawList.filter { category.matches(it, favorites) }
     }
+    val runningOnDateCount = remember(filtered, selectedDate, mode) {
+        if (mode == 1) filtered.count { it.runsOn(selectedDate) } else filtered.size
+    }
 
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 18.dp)) {
@@ -152,7 +174,7 @@ fun SearchScreen(
                     onValueChange = { query = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    placeholder = { Text("Train number, name or code (e.g. 12951)", color = colors.muted) },
+                    placeholder = { Text("Train number, name or code (e.g. 22439, 12951)", color = colors.muted) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.amber) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
@@ -177,6 +199,12 @@ fun SearchScreen(
                         fromCode = toCode; fromName = toName
                         toCode = fc; toName = fn
                     },
+                )
+                Spacer(Modifier.height(8.dp))
+                TravelDateChipRow(
+                    todayIst = todayIst,
+                    selectedOffset = selectedDateOffset,
+                    onSelectOffset = { selectedDateOffset = it },
                 )
             }
 
@@ -217,11 +245,14 @@ fun SearchScreen(
             }
 
             Spacer(Modifier.height(6.dp))
+            val selDayLabel = Fmt.WEEKDAY_SHORT[selectedDate.dayOfWeek.value - 1].uppercase(Locale.US)
             Text(
                 when {
                     isLoading -> "SEARCHING OFFLINE TIMETABLE…"
                     mode == 1 && (fromCode.isBlank() || toCode.isBlank()) -> "SELECT ORIGIN & DESTINATION STATIONS"
-                    mode == 1 -> "${filtered.size} DIRECT TRAIN${if (filtered.size == 1) "" else "S"} · $fromCode → $toCode"
+                    mode == 1 && runningOnDateCount < filtered.size ->
+                        "$runningOnDateCount OF ${filtered.size} RUN ON $selDayLabel · $fromCode → $toCode"
+                    mode == 1 -> "${filtered.size} DIRECT TRAIN${if (filtered.size == 1) "" else "S"} ($selDayLabel) · $fromCode → $toCode"
                     query.isBlank() && category == TrainCategoryFilter.FAVORITES -> "${filtered.size} FAVORITE TRAIN${if (filtered.size == 1) "" else "S"}"
                     query.isBlank() -> "FEATURED TRAINS · ${filtered.size} SHOWN"
                     else -> "${filtered.size} RESULT${if (filtered.size == 1) "" else "S"}"
@@ -253,6 +284,7 @@ fun SearchScreen(
                 items(filtered, key = { "${it.trainNo}-${it.boardStationCode ?: ""}" }) { train ->
                     DepartureBoardTrainCard(
                         train = train,
+                        selectedDate = if (mode == 1) selectedDate else null,
                         isFavorite = favorites.contains(train.trainNo),
                         onToggleFavorite = { vm.toggleFavorite(train.trainNo) },
                         onClick = {
@@ -272,6 +304,18 @@ fun SearchScreen(
                             mode = mode,
                             query = query,
                             category = category,
+                            catalogVersion = catalogVersion,
+                            packProgress = packProgress,
+                            onCheckPackUpdate = {
+                                vm.checkPackUpdate { msg ->
+                                    showMsg(msg)
+                                    if (mode == 0) {
+                                        vm.search(query, favoritesOnly = category == TrainCategoryFilter.FAVORITES)
+                                    } else {
+                                        vm.searchBetweenStations(fromCode, toCode)
+                                    }
+                                }
+                            },
                             onQuickQuery = { sample ->
                                 mode = 0
                                 category = TrainCategoryFilter.ALL
@@ -511,26 +555,75 @@ private fun StationPickerBottomSheet(
 }
 
 @Composable
+private fun TravelDateChipRow(
+    todayIst: LocalDate,
+    selectedOffset: Int,
+    onSelectOffset: (Int) -> Unit,
+) {
+    val colors = RailTheme.colors
+    val dayFmt = remember { DateTimeFormatter.ofPattern("EEE d", Locale.US) }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        items((0..6).toList()) { off ->
+            val dt = todayIst.plusDays(off.toLong())
+            val label = when (off) {
+                0 -> "Today · ${Fmt.WEEKDAY_SHORT[dt.dayOfWeek.value - 1]}"
+                1 -> "Tomorrow · ${Fmt.WEEKDAY_SHORT[dt.dayOfWeek.value - 1]}"
+                else -> dt.format(dayFmt)
+            }
+            val selected = selectedOffset == off
+            FilterChip(
+                selected = selected,
+                onClick = { onSelectOffset(off) },
+                label = { Text(label, style = MaterialTheme.typography.labelSmall.tabular()) },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = colors.surface3,
+                    selectedLabelColor = colors.amber,
+                    containerColor = colors.surface1,
+                    labelColor = colors.muted,
+                ),
+                border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = selected,
+                    borderColor = colors.outline,
+                    selectedBorderColor = colors.amber.copy(alpha = 0.7f),
+                ),
+            )
+        }
+    }
+}
+
+@Composable
 private fun DepartureBoardTrainCard(
     train: TrainSummary,
+    selectedDate: LocalDate? = null,
     isFavorite: Boolean,
     onToggleFavorite: () -> Unit,
     onClick: () -> Unit,
 ) {
     val colors = RailTheme.colors
-    Panel(contentPadding = 14.dp, cornerRadius = 18.dp, onClick = onClick) {
+    val runsOnSelected = selectedDate?.let { train.runsOn(it) } ?: true
+    val runDaysLabel = Fmt.runDaysShort(train.runDaysMask)
+    Panel(
+        contentPadding = 14.dp,
+        cornerRadius = 18.dp,
+        borderColor = if (runsOnSelected) colors.outline else colors.outline.copy(alpha = 0.5f),
+        onClick = onClick,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TrainNumberBadge(train.trainNo)
             Spacer(Modifier.width(8.dp))
             Text(
                 train.name,
                 style = MaterialTheme.typography.titleMedium,
-                color = colors.onBg,
+                color = if (runsOnSelected) colors.onBg else colors.muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (train.type.isNotBlank()) {
+            if (!runsOnSelected && selectedDate != null) {
+                Spacer(Modifier.width(6.dp))
+                Pill("Not on ${Fmt.WEEKDAY_SHORT[selectedDate.dayOfWeek.value - 1]}", colors.red)
+            } else if (train.type.isNotBlank()) {
                 Spacer(Modifier.width(6.dp))
                 Pill(Fmt.categoryLabel(train.type), colors.blue)
             }
@@ -555,7 +648,7 @@ private fun DepartureBoardTrainCard(
                 Text(
                     Fmt.scheduleClock(0, train.depClock),
                     style = MaterialTheme.typography.headlineSmall.tabular(),
-                    color = colors.onBg,
+                    color = if (runsOnSelected) colors.onBg else colors.muted,
                 )
                 Text(
                     "${train.fromCode} · ${train.fromName.ifBlank { train.fromCode }}",
@@ -574,7 +667,7 @@ private fun DepartureBoardTrainCard(
                     Text(
                         Fmt.duration(train.durationMin),
                         style = MaterialTheme.typography.labelSmall.tabular(),
-                        color = colors.amber,
+                        color = if (runsOnSelected) colors.amber else colors.muted,
                     )
                     Spacer(Modifier.width(3.dp))
                     Icon(
@@ -585,9 +678,13 @@ private fun DepartureBoardTrainCard(
                     )
                 }
                 Text(
-                    "${Fmt.km(train.distanceKm)} · ${train.nStops} stops",
+                    buildString {
+                        append("${Fmt.km(train.distanceKm)} · ${train.nStops} stops")
+                        if (runDaysLabel.isNotBlank()) append(" · $runDaysLabel")
+                    },
                     style = MaterialTheme.typography.labelSmall.tabular(),
                     color = colors.muted,
+                    textAlign = TextAlign.Center,
                 )
             }
 
@@ -595,7 +692,7 @@ private fun DepartureBoardTrainCard(
                 Text(
                     Fmt.scheduleClock(0, train.arrClock),
                     style = MaterialTheme.typography.headlineSmall.tabular(),
-                    color = colors.onBg,
+                    color = if (runsOnSelected) colors.onBg else colors.muted,
                 )
                 Text(
                     "${train.toCode} · ${train.toName.ifBlank { train.toCode }}",
@@ -615,10 +712,15 @@ private fun SearchEmptyState(
     mode: Int,
     query: String,
     category: TrainCategoryFilter,
+    catalogVersion: String,
+    packProgress: PackProgressState,
+    onCheckPackUpdate: () -> Unit,
     onQuickQuery: (String) -> Unit,
     onQuickPair: (String, String, String, String) -> Unit,
 ) {
     val colors = RailTheme.colors
+    val trimmed = query.trim()
+    val isMissingLookup = mode == 0 && trimmed.isNotEmpty() && category != TrainCategoryFilter.FAVORITES
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -636,7 +738,9 @@ private fun SearchEmptyState(
             when {
                 category == TrainCategoryFilter.FAVORITES -> "No favorite trains saved yet"
                 mode == 1 -> "Pick two stations to discover direct trains"
-                else -> "No trains match \"${query.trim()}\""
+                trimmed.all { it.isDigit() } && trimmed.isNotEmpty() ->
+                    "Train $trimmed isn't in offline catalog $catalogVersion"
+                else -> "No trains match \"$trimmed\" in catalog $catalogVersion"
             },
             style = MaterialTheme.typography.titleMedium,
             color = colors.onBg,
@@ -644,12 +748,47 @@ private fun SearchEmptyState(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            if (mode == 1) "Try a popular corridor below or tap From / To above."
-            else "Check the number or spelling. The bundled timetable may not contain recently added services.",
+            when {
+                category == TrainCategoryFilter.FAVORITES ->
+                    "Star any train from Search or Train Detail to keep it handy offline."
+                mode == 1 -> "Try a popular corridor below or tap From / To above."
+                else -> "Check the train number or check for a newer over-the-air database pack."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = colors.muted,
             textAlign = TextAlign.Center,
         )
+        if (isMissingLookup) {
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = onCheckPackUpdate,
+                enabled = !packProgress.running,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
+            ) {
+                if (packProgress.running) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = colors.amber,
+                    )
+                } else {
+                    Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = colors.amber,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (packProgress.running) packProgress.stage.ifBlank { "Checking for update…" }
+                    else "Check for database update",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.amber,
+                )
+            }
+        }
         Spacer(Modifier.height(14.dp))
         if (mode == 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -658,10 +797,10 @@ private fun SearchEmptyState(
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuickChip("22439") { onQuickQuery("22439") }
                 QuickChip("12951") { onQuickQuery("12951") }
+                QuickChip("Vande Bharat") { onQuickQuery("Vande Bharat") }
                 QuickChip("Rajdhani") { onQuickQuery("Rajdhani") }
-                QuickChip("Shatabdi") { onQuickQuery("Shatabdi") }
-                QuickChip("Duronto") { onQuickQuery("Duronto") }
             }
         }
     }

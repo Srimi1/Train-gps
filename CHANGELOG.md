@@ -5,7 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
-## [Unreleased] — Onboard Tracking Reliability & Security Hardening (Integrated on `main`)
+## [2.2.0] — 2026-12-25
+
+### Added
+- **Expanded All-India Offline Timetable (`2026.12.4`)**:
+  - Rebuilt bundled `rail.db` from current public NTES schedules via [`railpull`](https://github.com/shwetankg07/railpull), expanding coverage from 5,208 legacy routes to **9,285 active passenger trains**, **9,621 stations** (9,403 geocoded), **183,443 scheduled halting calls** (+ **444,344** intermediate rail-corridor geometry nodes = **627,787** route rows), and **1,679,298** India cell towers.
+  - Added **146 Vande Bharat (`VB`)**, **Vande Bharat Sleeper (`VBS`)**, **Namo Bharat (`NaMo`)**, and **70 Amrit Bharat (`AB`)** services while excluding non-passenger parcel (`PEXP`) trains and folding in the verified `2026.12.3` route and station-alias (`BNRS`, `DDU`, `PRYJ`, `PRRB`) corrections.
+  - Added [`tools/import_railpull.py`](tools/import_railpull.py) and [`tools/test_import_railpull.py`](tools/test_import_railpull.py), plus `--reuse-towers-from` and `trains.run_days` support in [`tools/build_db.py`](tools/build_db.py).
+- **Running Days (`run_days`) & Catalog Update Prompt**:
+  - Added `M T W T F S S` weekday chips and IST "Not today" indicators on `TrainDetailScreen`.
+  - Added a 7-day IST travel-date selector in Station-to-Station search (`SearchScreen`), shifting multi-day `run_days` bitmasks to the selected boarding station's journey day and marking trains that do not operate on the chosen date.
+  - Updated empty search results to report the active catalog version and offer a 1-tap **Check for database update** action.
+- **Conditional Overlay Gating**:
+  - Updated [`RailDb.kt`](app/src/main/java/com/railtrace/app/data/RailDb.kt) so the legacy `2026.12.3` SQL overlay runs only when a `2026.12.2` base asset is present.
+
+---
+
+## [2.1.1] — Onboard Tracking Reliability & Security Hardening
 
 ### Added
 - **Bundled Offline Timetable Overlay (`2026.12.3`)**:
@@ -14,7 +30,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Security & Transport Policy**:
   - Fail-closed HTTPS enforcement (`TransportPolicy.kt`, `usesCleartextTraffic="false"`), SQLite `PRAGMA quick_check(1)` and schema column checks on OTA database packs, and non-downgrading `YYYY.M.seq` version checks.
   - Default-deny exact HTTPS browser CORS allowlist (`cors.mjs`) on both Supabase and Cloudflare Worker backends, plus 12 Node security & CORS tests (`backend/worker/test/`).
-  - Expanded Android pure-JVM test suite to **26 tests** (`RideEngineTest`, `RailTraceV2Test`, `TransportPolicyTest`).
+  - Expanded Android pure-JVM test suite to **27 tests** (`RideEngineTest`, `RailTraceV2Test`, `TransportPolicyTest`).
 
 ### Fixed & Changed
 - **Onboard GPS & Cell Accuracy**:

@@ -34,7 +34,7 @@ object PackUpdater {
         }
         val base = java.net.URI(settings.backendUrl)
         val download = TransportPolicy.downloadUri(settings.backendUrl, info.url, false)
-        if (download == null || !TransportPolicy.sameOrigin(base, download)) {
+        if (download == null || !TransportPolicy.isTrustedPackSource(base, download)) {
             return Result.Failed("Invalid database update URL")
         }
         val current = currentVersion(app)

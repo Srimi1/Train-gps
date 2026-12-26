@@ -26,6 +26,41 @@ class TransportPolicyTest {
         assertTrue(TransportPolicy.sameOrigin(URI(base), URI("https://api.example.org:443/file")))
         assertFalse(TransportPolicy.sameOrigin(URI(base), URI("https://api.example.org.evil.test/file")))
         assertFalse(TransportPolicy.sameOrigin(URI(base), URI("https://other.example/file")))
+        assertTrue(TransportPolicy.isTrustedPackSource(URI(base), URI("https://api.example.org/rail.db")))
+        assertTrue(
+            TransportPolicy.isTrustedPackSource(
+                URI(base),
+                URI("https://github.com/Srimi1/Train-gps/releases/download/db-2026.12.4/rail.db"),
+            ),
+        )
+        for (bad in listOf(
+            "https://github.com/other/Train-gps/releases/download/db-2026.12.4/rail.db",
+            "https://github.com/Srimi1/Train-gps/releases/download/v2.2.0/app-release.apk",
+            "https://github.com/Srimi1/Train-gps/releases/download/db-2026.12.4/rail.db?x=1",
+            "http://github.com/Srimi1/Train-gps/releases/download/db-2026.12.4/rail.db",
+            "https://github.com:8443/Srimi1/Train-gps/releases/download/db-2026.12.4/rail.db",
+            "https://user@github.com/Srimi1/Train-gps/releases/download/db-2026.12.4/rail.db",
+        )) {
+            assertFalse(bad, TransportPolicy.isTrustedPackSource(URI(base), URI(bad)))
+        }
+        assertNotNull(
+            TransportPolicy.isTrustedPackRedirect(
+                "https://objects.githubusercontent.com/github-production-release-asset/12345/abc",
+            ),
+        )
+        assertNotNull(
+            TransportPolicy.isTrustedPackRedirect(
+                "https://release-assets.githubusercontent.com/github-production-release-asset/12345/abc",
+            ),
+        )
+        for (badRedirect in listOf(
+            "http://objects.githubusercontent.com/github-production-release-asset/12345/abc",
+            "https://evil.example/rail.db",
+            "https://user@objects.githubusercontent.com/asset",
+            "https://objects.githubusercontent.com:8443/asset",
+        )) {
+            assertNull(badRedirect, TransportPolicy.isTrustedPackRedirect(badRedirect))
+        }
         assertFalse(TransportPolicy.validPack("../../foo", "a".repeat(64), 4096L))
         assertFalse(TransportPolicy.validPack("2026.12.3", "", 4096L))
         assertFalse(TransportPolicy.validPack("2026.12.3", "x".repeat(64), 4096L))

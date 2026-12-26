@@ -7,6 +7,8 @@ import java.util.Locale
 object TransportPolicy {
     private val versionPattern = Regex("[0-9]{4}\\.(?:[1-9]|1[0-2])\\.[1-9][0-9]{0,7}")
     private val hashPattern = Regex("[0-9a-fA-F]{64}")
+    private val githubReleasePackPath =
+        Regex("^/Srimi1/Train-gps/releases/download/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+\\.db$")
     const val MAX_PACK_BYTES = 400L * 1024 * 1024
     const val MAX_RESPONSE_BYTES = 256 * 1024
 
@@ -35,6 +37,29 @@ object TransportPolicy {
         } else uri.port
         return a.scheme.equals(b.scheme, true) && a.host.equals(b.host, true) &&
             normalizedPort(a) == normalizedPort(b)
+    }
+
+    fun isTrustedPackSource(base: URI, candidate: URI): Boolean {
+        if (sameOrigin(base, candidate)) return true
+        val portOk = candidate.port == -1 || candidate.port == 443
+        return candidate.scheme.equals("https", true) &&
+            portOk &&
+            candidate.host.equals("github.com", true) &&
+            candidate.rawUserInfo == null &&
+            candidate.rawQuery == null &&
+            candidate.rawFragment == null &&
+            githubReleasePackPath.matches(candidate.rawPath ?: "")
+    }
+
+    fun isTrustedPackRedirect(location: String): URI? {
+        val uri = endpoint(location, allowLocalHttp = false) ?: return null
+        val portOk = uri.port == -1 || uri.port == 443
+        val host = uri.host ?: return null
+        return if (portOk && (
+                host.equals("objects.githubusercontent.com", true) ||
+                    host.equals("release-assets.githubusercontent.com", true)
+                )
+        ) uri else null
     }
 
     /** Relative filenames stay on the configured backend. Absolute pack URLs must be HTTPS;

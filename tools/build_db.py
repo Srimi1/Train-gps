@@ -38,7 +38,14 @@ import time
 
 RADIO_CODES = {"GSM": 0, "UMTS": 1, "LTE": 2, "NR": 3}
 INDIA_MCC = 404
-DB_VERSION = "2026.12.2"
+DB_VERSION = "2026.12.4"
+CANONICAL_STATION_CODES = {
+    "MUV": "BNRS",
+    "BSBS": "BNRS",
+    "MGS": "DDU",
+    "ALD": "PRYJ",
+    "ALY": "PRRB",
+}
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -131,6 +138,75 @@ def build_timetable(stations_json, trains_json, schedules_json):
         raw_stops = by_train.get(tno)
         if not raw_stops or len(raw_stops) < 2:
             stats["missing_route"] += 1
+            continue
+
+        raw_run_days = p.get("run_days")
+        try:
+            run_days = int(raw_run_days) if raw_run_days is not None else None
+        except (TypeError, ValueError):
+            run_days = None
+
+        if raw_stops[0].get("precomputed"):
+            origin_clock = int(p.get("dep_clock") if p.get("dep_clock") is not None else (parse_hms(p.get("departure")) or 0)) % 1440
+            stops_pre = []
+            dists_pre = []
+            timed_count = 0
+            last_arr = 0
+            prev_d = 0.0
+            for r in raw_stops:
+                code = CANONICAL_STATION_CODES.get(
+                    (r.get("station_code") or "").strip().upper(),
+                    (r.get("station_code") or "").strip().upper(),
+                )
+                day = int(r["day"]) if r.get("day") is not None else None
+                rel_arr = int(r["rel_arr"]) if r.get("rel_arr") is not None else None
+                rel_dep = int(r["rel_dep"]) if r.get("rel_dep") is not None else None
+                d_km = max(prev_d, float(r.get("distance_km") or 0.0))
+                prev_d = d_km
+                stops_pre.append((code, day, rel_arr, rel_dep))
+                dists_pre.append(round(d_km, 3))
+                if rel_arr is not None or rel_dep is not None:
+                    timed_count += 1
+                    if rel_arr is not None:
+                        last_arr = max(last_arr, rel_arr)
+                    elif rel_dep is not None:
+                        last_arr = max(last_arr, rel_dep)
+
+            if timed_count < 2:
+                stats["missing_route"] += 1
+                continue
+
+            has_any_coord = any(
+                (stations.get(c) or {}).get("lat") is not None for c, *_ in stops_pre
+            )
+            if not has_any_coord:
+                stats["no_coords_trains"] += 1
+
+            official = float(p.get("distance") if p.get("distance") is not None else dists_pre[-1])
+            duration_min = int(p.get("duration_min") if p.get("duration_min") is not None else max(1, last_arr))
+            arr_clock = int(p.get("arr_clock") if p.get("arr_clock") is not None else ((origin_clock + last_arr) % 1440))
+            n_stops_val = int(p.get("n_stops") if p.get("n_stops") is not None else timed_count)
+            from_code = CANONICAL_STATION_CODES.get(
+                (p.get("from_station_code") or stops_pre[0][0] or "").strip().upper(),
+                (p.get("from_station_code") or stops_pre[0][0] or "").strip().upper(),
+            )
+            to_code = CANONICAL_STATION_CODES.get(
+                (p.get("to_station_code") or stops_pre[-1][0] or "").strip().upper(),
+                (p.get("to_station_code") or stops_pre[-1][0] or "").strip().upper(),
+            )
+            train_rows.append((
+                tno, " ".join(str(p.get("name") or "").split()),
+                str(p.get("type") or ""), from_code, p.get("from_station_name") or from_code,
+                to_code, p.get("to_station_name") or to_code, p.get("zone") or "",
+                round(float(official), 1), duration_min, origin_clock,
+                arr_clock, n_stops_val, run_days,
+            ))
+            for i, (code, day, rel_arr, rel_dep) in enumerate(stops_pre):
+                stop_rows.append((tno, i, code, day, rel_arr, rel_dep, dists_pre[i]))
+                if rel_arr is None and rel_dep is None:
+                    untimed += 1
+            stats["trains"] += 1
+            stats["stops"] += len(stops_pre)
             continue
 
         # origin departure clock
@@ -249,12 +325,14 @@ def build_timetable(stations_json, trains_json, schedules_json):
 
         from_code = (p.get("from_station_code") or stops[0][0] or "").strip().upper()
         to_code = (p.get("to_station_code") or stops[-1][0] or "").strip().upper()
+        timed_stops_count = sum(1 for _, _, ra, rd in stops if ra is not None or rd is not None)
         train_rows.append((
             tno, " ".join(str(p.get("name") or "").split()),
             str(p.get("type") or ""), from_code, p.get("from_station_name") or from_code,
             to_code, p.get("to_station_name") or to_code, p.get("zone") or "",
             round(float(official), 1), int(duration_min), int(origin_clock),
-            int((origin_clock + (last_arr if last_arr is not None else 0)) % 1440), len(stops),
+            int((origin_clock + (last_arr if last_arr is not None else 0)) % 1440),
+            timed_stops_count if timed_stops_count > 0 else len(stops), run_days,
         ))
         for i, (code, day, rel_arr, rel_dep) in enumerate(stops):
             stop_rows.append((tno, i, code, day, rel_arr, rel_dep, dists[i]))
@@ -423,6 +501,76 @@ def merge_survey_csv(conn, path, grid, max_km, stats):
     print(f"[survey] merged {n:,} aggregated towers")
 
 
+def reuse_towers_from_db(staging, old_db_path, stations, grid, max_km, stats):
+    """Copy cell_towers from an existing rail.db, remapping renamed station codes and re-snapping orphans."""
+    staging.execute(
+        "CREATE TABLE IF NOT EXISTS towers(radio INTEGER NOT NULL, mnc INTEGER NOT NULL, area INTEGER NOT NULL, "
+        "cell INTEGER NOT NULL, station_code TEXT NOT NULL, dist_m INTEGER NOT NULL, samples INTEGER NOT NULL, "
+        "src TEXT, PRIMARY KEY(radio, mnc, area, cell)) WITHOUT ROWID"
+    )
+    t0 = time.time()
+    old = sqlite3.connect(f"file:{old_db_path}?mode=ro", uri=True)
+    old_coords = {
+        str(code).strip().upper(): (lat, lng)
+        for code, lat, lng in old.execute("SELECT station_code, lat, lng FROM stations")
+        if lat is not None and lng is not None
+    }
+    cur = old.execute("SELECT radio, mnc, area, cell, station_code, dist_m, samples FROM cell_towers")
+    copied = 0
+    remapped = 0
+    resnapped = 0
+    dropped = 0
+    batch = []
+    while True:
+        rows = cur.fetchmany(50_000)
+        if not rows:
+            break
+        for radio, mnc, area, cell, raw_sc, dist_m, samples in rows:
+            sc_orig = str(raw_sc or "").strip().upper()
+            sc = CANONICAL_STATION_CODES.get(sc_orig, sc_orig)
+            if sc != sc_orig:
+                remapped += 1
+            if sc not in stations:
+                pt = old_coords.get(sc_orig)
+                if pt is not None:
+                    st, d = grid.nearest(pt[0], pt[1], max_km)
+                    if st is not None:
+                        sc = st["code"]
+                        dist_m = int(round(d * 1000))
+                        resnapped += 1
+                    else:
+                        dropped += 1
+                        continue
+                else:
+                    dropped += 1
+                    continue
+            batch.append((radio, mnc, area, cell, sc, dist_m, samples, "reused"))
+            if len(batch) >= 50_000:
+                staging.executemany(
+                    "INSERT OR REPLACE INTO towers(radio,mnc,area,cell,station_code,dist_m,samples,src) VALUES(?,?,?,?,?,?,?,?)",
+                    batch,
+                )
+                copied += len(batch)
+                batch.clear()
+                staging.commit()
+    if batch:
+        staging.executemany(
+            "INSERT OR REPLACE INTO towers(radio,mnc,area,cell,station_code,dist_m,samples,src) VALUES(?,?,?,?,?,?,?,?)",
+            batch,
+        )
+        copied += len(batch)
+        staging.commit()
+    old.close()
+    stats["reused_towers"] = {
+        "copied": copied,
+        "remapped_aliases": remapped,
+        "resnapped": resnapped,
+        "dropped": dropped,
+        "seconds": round(time.time() - t0, 1),
+    }
+    print(f"[reuse-towers] copied={copied:,} remapped={remapped:,} resnapped={resnapped:,} dropped={dropped:,} in {time.time()-t0:.1f}s")
+
+
 # ----------------------------------------------------------------------------- database output
 
 SCHEMA = """
@@ -430,7 +578,7 @@ CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT) WITHOUT ROWID;
 CREATE TABLE stations(station_code TEXT PRIMARY KEY, name TEXT, lat REAL, lng REAL, state TEXT, zone TEXT) WITHOUT ROWID;
 CREATE TABLE trains(train_no TEXT PRIMARY KEY, name TEXT, type TEXT, from_code TEXT, from_name TEXT,
     to_code TEXT, to_name TEXT, zone TEXT, distance_km REAL, duration_min INTEGER,
-    dep_clock INTEGER, arr_clock INTEGER, n_stops INTEGER) WITHOUT ROWID;
+    dep_clock INTEGER, arr_clock INTEGER, n_stops INTEGER, run_days INTEGER) WITHOUT ROWID;
 CREATE TABLE train_stops(train_no TEXT NOT NULL, stop_seq INTEGER NOT NULL, station_code TEXT NOT NULL,
     day INTEGER, arr_min INTEGER, dep_min INTEGER, distance_km REAL, PRIMARY KEY(train_no, stop_seq)) WITHOUT ROWID;
 CREATE TABLE cell_towers(radio INTEGER NOT NULL, mnc INTEGER NOT NULL, area INTEGER NOT NULL, cell INTEGER NOT NULL,
@@ -439,40 +587,66 @@ CREATE TABLE cell_towers(radio INTEGER NOT NULL, mnc INTEGER NOT NULL, area INTE
 """
 
 
-def write_db(out_path, stations, train_rows, stop_rows, stats, towers_staging_path, keep_towers, build_args):
+def write_db(
+    out_path,
+    stations,
+    train_rows,
+    stop_rows,
+    stats,
+    towers_staging_path,
+    keep_towers,
+    build_args,
+    db_version=DB_VERSION,
+    timetable_source="NTES via railpull",
+    timetable_crawled_at="",
+):
     if os.path.exists(out_path):
         os.remove(out_path)
     conn = sqlite3.connect(out_path)
     conn.executescript(SCHEMA)
     conn.executemany("INSERT INTO stations(station_code,name,lat,lng,state,zone) VALUES(?,?,?,?,?,?)",
                      [(s["code"], s["name"], s["lat"], s["lng"], s["state"], s["zone"]) for s in stations.values()])
-    conn.executemany("INSERT INTO trains VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", train_rows)
+    conn.executemany("INSERT INTO trains VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)", train_rows)
     conn.executemany("INSERT INTO train_stops VALUES(?,?,?,?,?,?,?)", stop_rows)
     n_towers = 0
     if keep_towers and towers_staging_path and os.path.exists(towers_staging_path):
         st = sqlite3.connect(towers_staging_path)
-        cur = st.execute("SELECT radio,mnc,area,cell,station_code,dist_m,samples FROM towers")
-        while True:
-            rows = cur.fetchmany(50_000)
-            if not rows:
-                break
-            conn.executemany("INSERT OR REPLACE INTO cell_towers(radio,mnc,area,cell,station_code,dist_m,samples) VALUES(?,?,?,?,?,?,?)", rows)
-            n_towers += len(rows)
+        has_towers = st.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='towers'").fetchone() is not None
+        if has_towers:
+            cur = st.execute("SELECT radio,mnc,area,cell,station_code,dist_m,samples FROM towers")
+            while True:
+                rows = cur.fetchmany(50_000)
+                if not rows:
+                    break
+                conn.executemany("INSERT OR REPLACE INTO cell_towers(radio,mnc,area,cell,station_code,dist_m,samples) VALUES(?,?,?,?,?,?,?)", rows)
+                n_towers += len(rows)
         st.close()
     conn.executescript("""
         CREATE INDEX idx_stops_station ON train_stops(station_code);
         CREATE INDEX idx_towers_station ON cell_towers(station_code);
     """)
+    clean_args = {
+        k: ([os.path.basename(str(x)) for x in v] if isinstance(v, list)
+            else (os.path.basename(str(v)) if isinstance(v, str) and ("/" in v or "\\" in v) else v))
+        for k, v in (build_args or {}).items()
+    }
     meta = {
-        "db_version": DB_VERSION,
+        "db_version": db_version,
         "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "trains": str(len(train_rows)),
         "stations": str(len(stations)),
         "stops": str(len(stop_rows)),
         "towers": str(n_towers),
-        "sources": "Timetable: DataMeet Railways (CC-BY-SA). Cell towers: OpenCelliD (CC-BY-SA 4.0), MLS final export (CC0), RailTrace surveys.",
-        "build_args": json.dumps(build_args),
+        "timetable_source": timetable_source,
+        "sources": (
+            "Timetable: Indian Railways public schedules via railpull (MIT). "
+            "Station coordinates: OpenStreetMap contributors (ODbL) and DataMeet Railways (CC0/CC-BY-SA). "
+            "Cell towers: OpenCelliD (CC-BY-SA 4.0), MLS final export (CC0), RailTrace surveys."
+        ),
+        "build_args": json.dumps(clean_args, default=str),
     }
+    if timetable_crawled_at:
+        meta["timetable_crawled_at"] = timetable_crawled_at
     conn.executemany("INSERT INTO meta(key,value) VALUES(?,?)", list(meta.items()))
     conn.commit()
     conn.execute("ANALYZE")
@@ -491,8 +665,12 @@ def main():
     ap.add_argument("--trains", required=True)
     ap.add_argument("--schedules", required=True)
     ap.add_argument("--towers", action="append", default=[], help="OpenCelliD-format CSV(.gz); may be repeated")
+    ap.add_argument("--reuse-towers-from", default=None, help="Existing rail.db from which to copy cell_towers")
     ap.add_argument("--survey-csv", default=None)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--db-version", default=DB_VERSION)
+    ap.add_argument("--timetable-source", default="NTES via railpull")
+    ap.add_argument("--timetable-crawled-at", default="2026-12-25")
     ap.add_argument("--max-station-dist-km", type=float, default=3.0)
     ap.add_argument("--work-dir", default=None)
     ap.add_argument("--keep-towers", action="store_true", default=True)
@@ -515,10 +693,12 @@ def main():
     staging.execute("PRAGMA journal_mode=OFF"); staging.execute("PRAGMA synchronous=OFF")
     staging.execute("CREATE TABLE raw_towers(radio INTEGER, mnc INTEGER, area INTEGER, cell INTEGER, lat REAL, lng REAL, samples INTEGER, src TEXT, PRIMARY KEY(radio,mnc,area,cell)) WITHOUT ROWID")
     tstats = {}
-    for path in args.towers:
-        load_towers_into(staging, path, os.path.basename(path), tstats)
 
     grid = StationGrid(stations)
+    if args.reuse_towers_from:
+        reuse_towers_from_db(staging, args.reuse_towers_from, stations, grid, args.max_station_dist_km, tstats)
+    for path in args.towers:
+        load_towers_into(staging, path, os.path.basename(path), tstats)
     if args.towers:
         attach_towers_to_stations(staging, grid, args.max_station_dist_km, tstats)
     if args.survey_csv:
@@ -526,7 +706,21 @@ def main():
         merge_survey_csv(staging, args.survey_csv, grid, args.max_station_dist_km, tstats)
     staging.commit(); staging.close()
 
-    n_towers = write_db(args.out, stations, train_rows, stop_rows, stats, staging_path, args.keep_towers, vars(args))
+    n_towers = write_db(
+        args.out,
+        stations,
+        train_rows,
+        stop_rows,
+        stats,
+        staging_path,
+        args.keep_towers,
+        vars(args),
+        db_version=args.db_version,
+        timetable_source=args.timetable_source,
+        timetable_crawled_at=args.timetable_crawled_at,
+    )
+    if os.path.exists(staging_path):
+        os.remove(staging_path)
     size_mb = os.path.getsize(args.out) / 1e6
     print(f"[done] {args.out}: {size_mb:.1f} MB, trains={len(train_rows):,}, stations={len(stations):,}, "
           f"stops={len(stop_rows):,}, towers={n_towers:,}, total {time.time()-t0:.1f}s")

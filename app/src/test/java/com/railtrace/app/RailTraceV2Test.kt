@@ -144,6 +144,9 @@ class RailTraceV2Test {
         assertFalse(TrainCategoryFilter.FAVORITES.matches(sf, favs))
 
         assertEquals("Rajdhani", Fmt.categoryLabel("Raj"))
+        assertEquals("Vande Bharat", Fmt.categoryLabel("VB"))
+        assertEquals("Amrit Bharat", Fmt.categoryLabel("AB"))
+        assertEquals("Namo Bharat", Fmt.categoryLabel("NaMo"))
         assertEquals("Superfast", Fmt.categoryLabel("SF"))
         assertEquals("10m halt", Fmt.haltDuration(180, 190))
         assertNull(Fmt.haltDuration(180, 180))
@@ -152,5 +155,57 @@ class RailTraceV2Test {
         assertEquals("in ~18 min", RideText.countdownText(1_000_000L + 18 * 60_000L, 1_000_000L))
         assertEquals("+6m", RideText.shortDelayBadge(6))
         assertEquals("On time", RideText.shortDelayBadge(1))
+
+        val vb = TrainSummary(
+            trainNo = "22439",
+            name = "NDLS SVDK Vande Bharat",
+            type = "VB",
+            fromCode = "NDLS",
+            fromName = "New Delhi",
+            toCode = "SVDK",
+            toName = "Katra",
+            distanceKm = 655.0,
+            durationMin = 500,
+            depClock = 360,
+            arrClock = 860,
+            nStops = 7,
+            runDaysMask = 123, // Daily except Wednesday (4)
+        )
+        val ab = TrainSummary("15557", "Amrit Bharat Exp", "AB", "DBG", "Darbhanga", "ANVT", "Anand Vihar", 1137.0, 1240, 900, 700, 18, runDaysMask = 1 or 8)
+        assertTrue(TrainCategoryFilter.PREMIUM.matches(vb, favs))
+        assertTrue(TrainCategoryFilter.SUPERFAST.matches(ab, favs))
+    }
+
+    @Test
+    fun runDaysDecoding_dayShift_andOverlayGating_behaveCorrectly() {
+        // 22439: mask 123 = all days except Wednesday (bit 2 -> value 4, ISO day 3)
+        val vb = TrainSummary(
+            "22439", "Vande Bharat", "VB", "NDLS", "New Delhi", "SVDK", "Katra",
+            655.0, 500, 360, 860, 7, runDaysMask = 123,
+        )
+        assertTrue(vb.runsOnIsoDay(1)) // Mon
+        assertTrue(vb.runsOnIsoDay(2)) // Tue
+        assertFalse(vb.runsOnIsoDay(3)) // Wed
+        assertTrue(vb.runsOnIsoDay(7)) // Sun
+        assertFalse(vb.isDaily)
+        assertEquals("Ex Wed", Fmt.runDaysShort(123))
+        assertEquals("Daily", Fmt.runDaysShort(127))
+        assertEquals("Mon, Thu", Fmt.runDaysShort(1 or 8))
+        assertEquals("", Fmt.runDaysShort(null))
+
+        // Unknown run_days (legacy pack without column) defaults to running on any day
+        val legacy = vb.copy(runDaysMask = null)
+        assertTrue(legacy.isDaily)
+        assertTrue(legacy.runsOn(java.time.LocalDate.of(2026, 12, 23))) // Wednesday
+
+        // Boarding on Day 2 (+1 day offset): origin Mon(1) + Sun(64) -> Tue(2) + Mon(1) = 3
+        assertEquals(3, RailRepository.shiftRunDaysMask(1 or 64, dayOffset = 1))
+        assertEquals(127, RailRepository.shiftRunDaysMask(127, dayOffset = 2))
+        assertNull(RailRepository.shiftRunDaysMask(null, dayOffset = 1))
+
+        // Overlay runs strictly on base 2026.12.2 and skips rebuilt 2026.12.4+ catalogs
+        assertTrue(com.railtrace.app.data.RailDb.requiresBundledOverlay("2026.12.2"))
+        assertFalse(com.railtrace.app.data.RailDb.requiresBundledOverlay("2026.12.4"))
+        assertFalse(com.railtrace.app.data.RailDb.requiresBundledOverlay(null))
     }
 }
