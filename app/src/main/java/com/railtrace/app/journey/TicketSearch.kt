@@ -43,8 +43,19 @@ object TicketSearch {
     private const val columnHeader = """(?i)\b(?:booked\s+)?from\s+(boarding\s+at\s+to|to\s+boarding\s+at)\b"""
     private val stationColumns = Regex("""$columnHeader(?:\s+$stationCell\s+$stationCell\s+$stationCell)?""")
 
+    // Some printed slips omit the middle column heading in their extractable text.
+    // Require exactly three parenthesized station codes before the date section.
+    private val abbreviatedHeader = Regex("""(?im)^\s*Booked\s+From\s+To\s*$""")
+    private val abbreviatedColumns = Regex(
+        """(?i)\bBooked\s+From\s+To\s+$stationCell\s+$stationCell\s+$stationCell(?=\s+Start\s+Date)""",
+    )
+
+    fun parsePages(pages: List<String>): List<TicketJourney> =
+        pages.asSequence().take(12).mapNotNull(::parse).distinct().toList()
+
     fun parse(text: String): TicketJourney? {
         val normalized = normalizeDigits(text.take(8_000)).replace('\u00a0', ' ')
+            .replace('\u200b', ' ').replace(Regex("[ \t]{2,}"), " ")
         val number = (trainNo.findAll(normalized) + trainColumn.findAll(normalized))
             .map { it.groupValues[1] }.distinct().singleOrNull() ?: return null
         val dateText = (boardingDate.find(normalized) ?: departureDate.find(normalized) ?: journeyDate.find(normalized))
@@ -57,7 +68,12 @@ object TicketSearch {
         val boards = mutableSetOf<String>()
         val origins = mutableSetOf<String>()
         val destinations = mutableSetOf<String>()
-        val labelled = stationColumns.replace(text) { row ->
+        val expanded = abbreviatedColumns.replace(text) { row ->
+            boards += row.groupValues[2].uppercase(Locale.ROOT)
+            destinations += row.groupValues[3].uppercase(Locale.ROOT)
+            "\n"
+        }
+        val labelled = stationColumns.replace(abbreviatedHeader.replace(expanded, "\n")) { row ->
             // Ignore truncated tables. A missing cell would shift the other stations.
             if (row.groups[4] == null) return@replace "\n"
             val boardingFirst = row.groupValues[1].startsWith("boarding", ignoreCase = true)

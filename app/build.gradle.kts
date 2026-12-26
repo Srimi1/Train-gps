@@ -48,8 +48,8 @@ android {
         manifestPlaceholders["railtraceAppLabel"] = if (communityPilot) "RailTrace Pilot" else "@string/app_name"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "2.4.1"
+        versionCode = 8
+        versionName = "2.5.0"
         buildConfigField("String", "DEFAULT_BACKEND_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "DEFAULT_SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
         buildConfigField("String", "COMMUNITY_URL", "\"$communityUrl\"")

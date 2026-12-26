@@ -4,8 +4,8 @@
 
 **Offline-first Indian Railways tracking with an interactive rail map, 360° train views, and Community GPS for invited pilot journeys.**
 
-[![Pilot v2.4.1](https://img.shields.io/badge/Pilot-v2.4.1-191919?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.4.1)
-[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.1/RailTrace-Pilot-v2.4.1.apk)
+[![Pilot v2.5.0](https://img.shields.io/badge/Pilot-v2.5.0-191919?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.5.0)
+[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.5.0/RailTrace-Pilot-v2.5.0.apk)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B_(API_26–36)-101010?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
 [![Kotlin 2.3.21](https://img.shields.io/badge/Kotlin-2.3.21-252525?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-333333?style=for-the-badge&logo=jetpackcompose&logoColor=white)](DESIGN.md)
@@ -27,7 +27,7 @@
 
 </div>
 
-**RailTrace Pilot v2.4.1** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.1/RailTrace-Pilot-v2.4.1.apk) alongside RailTrace on Android 8.0 or newer. Enter a train number in **Map** to see just that journey. Switch between **Map**, **Stations** and **3D view**. The route and timetable estimates work offline. The private pilot feed needs internet access and a journey invite or viewer code.
+**RailTrace Pilot v2.5.0** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.5.0/RailTrace-Pilot-v2.5.0.apk) alongside RailTrace on Android 8.0 or newer. Enter a train number in **Map** to see just that journey. Switch between **Map**, **Stations** and **3D view**. The route and timetable estimates work offline. The private pilot feed needs internet access and a journey invite or viewer code.
 
 <p align="center">
   <img width="23%" alt="Search by train number or ticket" src="docs/pilot-2.4/search.png">
@@ -35,6 +35,8 @@
   <img width="23%" alt="Interactive monochrome train" src="docs/pilot-2.4/train.png">
   <img width="23%" alt="Confirm the one-minute destination alarm for Banaras" src="docs/pilot-2.4/alarm.png">
 </p>
+
+**Round trip in one PDF?** Select the ticket once to choose a journey. Check the boarding date for overnight trains, then use **Check platform** to open official NTES enquiries. Confirm the platform at the station. No PNR or ticket is sent to NTES by the app.
 
 **Going to sleep on the train?** Choose **Ticket PDF or text** or enter the train number. Once aboard, confirm your destination and start onboard tracking for a one-time alert about one minute before estimated arrival. PDF reading stays on the phone. [Setup and limitations](docs/LIVE_RAIL_MAP.md#ticket-pdf-and-destination-alert)
 

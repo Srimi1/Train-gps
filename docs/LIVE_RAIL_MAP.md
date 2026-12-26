@@ -4,8 +4,8 @@ Open **Map** and enter a train number. Choose the origin date for a specific run
 
 ## Ticket PDF and destination alert
 
-1. In **Map**, choose **Ticket PDF or text** and **Open ticket PDF**. Select a text-based ticket of up to 5 MiB and 12 pages. The app reads the first two pages locally, using up to 8,000 characters. It keeps no copy of the PDF and sends no ticket text to the pilot. For scans, locked files or unsupported layouts, enter the train number or paste ticket text.
-2. Check the train, boarding point, destination and departure date. Tap **Follow**. If the destination is absent or ambiguous, choose it manually when you start tracking.
+1. In **Map**, choose **Ticket PDF or text** and **Open ticket PDF**. Select a text-based ticket of up to 5 MiB and 12 pages. The app reads up to 8,000 characters from each page locally. Separate ticket pages can yield distinct journeys. It skips unrecognized pages and combines duplicate journey entries. It keeps no copy of the PDF and sends no ticket text to the pilot. For scans, locked files or unsupported layouts, enter the train number or paste ticket text.
+2. Check the train, boarding point, destination and departure date. Tap **Follow** for the train you want. Use Back from the map to switch journeys or clear the imported list. The boarding date may be later than the origin date for overnight trains. If the destination is absent or ambiguous, choose it manually when you start tracking.
 3. Once aboard, tap **Track onboard & set alarm**. Check your boarding station and confirm a later scheduled stop with **Set 1 min alert**. Use **Track Onboard (GPS)** and allow precise location and notifications. The onboard ride starts now. Selecting a future ticket does not schedule a future ride.
 4. Check the alarm banner. To change the alarm during a ride, open the bell and choose a scheduled stop. Selecting **1 min** turns off the distance trigger. You can also clear the alarm.
 
@@ -20,6 +20,10 @@ The one-time notification uses Android alarm sound and vibration settings. The a
 - Missing route geometry, an ambiguous trip or expired live data can leave the current position unavailable. Schedules can miss cancellations, diversions and holiday changes. The 3D scene illustrates the train type and motion. Its platform, scenery and coach count are illustrative.
 
 ## Platform information
+
+Tap **Check platform** below the route, or tap a scheduled stop in **Stations**. The app shows the station code, train and timetable time. **Open NTES** opens the [official enquiry page](https://enquiry.indianrail.gov.in/mntes/) with no journey information in the link. Enter the details manually. [CRIS describes NTES](https://cris.org.in/loadpage?page=proNTES) as a source for station displays. Display coverage and web availability can differ.
+
+Automated republication needs a source that grants access. [IRCTC’s TIES policy](https://contents.irctc.co.in/en/TIES_Policy.pdf) lists integration charges. No free authorized assignment feed was verified for this release. The pilot does not scrape passenger services or transmit PNRs.
 
 The pilot shows **Platform unconfirmed** at scheduled stops until an authorized source is connected. Passing stations have no boarding platform. GPS and the illustrated 3D platform cannot identify an assigned platform. Check the station display or announcements before boarding.
 

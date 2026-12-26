@@ -8,6 +8,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -66,6 +67,9 @@ internal fun TrainJourneyView(
     }
     val location = locateJourney(journey, path, fleet.currentReport(journey.key.id), fleet.catalogVersion, now)
     val stops = selected.route.stops
+    val board = stops.singleOrNull { it.hasTime && it.code == selected.boardingCode }
+    val destination = stops.singleOrNull { it.hasTime && it.code == selected.destinationCode }
+    var check by remember(journey) { mutableStateOf<RouteStop?>(null) }
     val current = location.stopCode?.let { code ->
         stops.filter { it.code == code && it.hasTime }.minByOrNull { abs(it.distanceKm - (location.km ?: 0.0)) }
     }
@@ -81,6 +85,7 @@ internal fun TrainJourneyView(
     } else null
     fun platform(stop: RouteStop) = fleet.platformFor(journey, stop, now)?.let { "Platform $it" } ?: "Platform unconfirmed"
 
+    check?.let { stop -> PlatformCheck(journey, stop, platform(stop)) { check = null } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().selectableGroup()) {
             JourneyPage.entries.forEach { option ->
@@ -99,7 +104,7 @@ internal fun TrainJourneyView(
             }
         }
         if (page == JourneyPage.STOPS) {
-            val index = stops.indexOfFirst { it == (current ?: last ?: next) }.coerceAtLeast(0)
+            val index = stops.indexOfFirst { it == (if (beforeStart) board ?: next else current ?: last ?: next) }.coerceAtLeast(0)
             val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
             Text(
                 "${stops.count { it.hasTime }} stops  ·  ${stops.count { !it.hasTime }} pass-throughs  ·  IST",
@@ -109,6 +114,8 @@ internal fun TrainJourneyView(
             LazyColumn(Modifier.weight(1f), state = list) {
                 itemsIndexed(stops, key = { _, stop -> stop.seq }) { i, stop ->
                     val label = when {
+                        stop == board -> "Board here"
+                        stop == destination -> "Your destination"
                         stop == current -> "At station"
                         stop == next -> if (beforeStart) "Origin" else "Next stop"
                         stop == last -> "Previous stop"
@@ -125,7 +132,7 @@ internal fun TrainJourneyView(
                         "Day $day · " + if (arrival == departure) start else "$start – $end"
                     } else null
                     StationLine(stop, times, label, if (stop.hasTime) platform(stop) else null,
-                        stop == next || stop == current, i == 0, i == stops.lastIndex)
+                        stop == next || stop == current || stop == board || stop == destination, i == 0, i == stops.lastIndex) { check = stop }
                 }
             }
         } else {
@@ -162,13 +169,13 @@ internal fun TrainJourneyView(
                         }
                     }
                     if (last != null || next != null) {
-                        val left = last ?: next!!
-                        val right = if (beforeStart) stops.lastOrNull { it.hasTime } else if (last == null) null else next
+                        val left = if (beforeStart && board != null) board else last ?: next!!
+                        val right = if (beforeStart) destination ?: stops.lastOrNull { it.hasTime } else if (last == null) null else next
                         val fraction = if (right == null || right.distanceKm <= left.distanceKm || location.km == null) 0f
                             else ((location.km - left.distanceKm) / (right.distanceKm - left.distanceKm)).toFloat().coerceIn(0f, 1f)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             val heading = when {
-                                beforeStart -> "From"
+                                beforeStart -> if (board == null) "From" else "Board here"
                                 current != null -> "At station"
                                 last == null -> "Next stop"
                                 else -> "Previous stop"
@@ -178,7 +185,7 @@ internal fun TrainJourneyView(
                                 right, Modifier.weight(1f), end = true)
                         }
                         if (right != null) ProgressTrack(fraction, location.km != null, reduced)
-                        val stop = current ?: next
+                        val stop = if (beforeStart) board ?: next else current ?: next
                         if (stop != null) {
                             val departs = beforeStart || (current != null && next != null)
                             val offset = if (departs) stop.schedDep else stop.schedArr
@@ -198,6 +205,12 @@ internal fun TrainJourneyView(
                         Text("Last report ${journeyTime(it)} IST", color = colors.muted, style = MaterialTheme.typography.labelMedium)
                     }
                 }
+                val platformStop = board?.takeIf { beforeStart || location.km == null || it.distanceKm >= location.km }
+                    ?: current ?: next
+                if (platformStop != null) TextButton(
+                    onClick = { check = platformStop },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Check platform · ${platformStop.code}") }
                 if (onOpenTrain != null) Button(
                     onClick = { onOpenTrain(journey.key.trainNo, selected.boardingCode, selected.destinationCode) },
                     shape = RoundedCornerShape(10.dp),
@@ -244,11 +257,12 @@ private fun ProgressTrack(fraction: Float, active: Boolean, reduced: Boolean) {
 
 @Composable
 private fun StationLine(
-    stop: RouteStop, times: String?, label: String?, platform: String?, highlight: Boolean, first: Boolean, last: Boolean,
+    stop: RouteStop, times: String?, label: String?, platform: String?, highlight: Boolean, first: Boolean, last: Boolean, onCheck: () -> Unit,
 ) {
     val colors = RailTheme.colors
     val accent = colors.onBg
     Row(Modifier.fillMaxWidth().background(if (highlight) accent.copy(.08f) else Color.Transparent)
+        .then(if (stop.hasTime) Modifier.clickable(onClickLabel = "Check platform", onClick = onCheck) else Modifier)
         .height(IntrinsicSize.Min).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.fillMaxHeight().width(24.dp)) {
             drawLine(colors.inkBorder, Offset(center.x, if (first) center.y else 0f),

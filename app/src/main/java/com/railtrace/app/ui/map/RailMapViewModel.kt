@@ -46,7 +46,7 @@ internal data class FindResult(
 )
 
 internal data class FollowJourney(val journey: ScheduledJourney, val route: TrainRoute, val path: JourneyPath?,
-    val boardingCode: String? = null, val destinationCode: String? = null,
+    val boardingCode: String? = null, val destinationCode: String? = null, val boardDate: LocalDate? = null,
 )
 
 internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {

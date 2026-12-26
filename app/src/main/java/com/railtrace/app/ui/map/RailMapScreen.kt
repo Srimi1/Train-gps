@@ -97,6 +97,7 @@ internal fun RailMapScreen(
     val resumed = lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val reduced = rememberReducedMotion()
     val colors = RailTheme.colors
+    var imported by remember(initialTrain) { mutableStateOf<List<TicketOption>>(emptyList()) }
     var selection by remember(initialTrain) { mutableStateOf<FollowJourney?>(null) }
     var number by rememberSaveable(initialTrain) { mutableStateOf(initialTrain.orEmpty()) }
     var date by rememberSaveable(initialTrain) { mutableStateOf("") }
@@ -125,7 +126,9 @@ internal fun RailMapScreen(
                 )
                 if (selected != null && service != null) {
                     Text(
-                        "${service.fromCode} → ${service.toCode}  ·  ${selected.journey.key.originDate.format(JourneyDate)}",
+                        if (selected.boardingCode != null && selected.destinationCode != null && selected.boardDate != null)
+                            "${selected.boardingCode} → ${selected.destinationCode}  ·  Board ${selected.boardDate.format(JourneyDate)}"
+                        else "${service.fromCode} → ${service.toCode}  ·  ${selected.journey.key.originDate.format(JourneyDate)}",
                         color = colors.muted, style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -153,7 +156,7 @@ internal fun RailMapScreen(
             style = MaterialTheme.typography.bodySmall, color = colors.muted,
         )
         if (selected == null) {
-            TrainFinder(vm, number, date, { number = it }, { date = it }, reduced) {
+            TrainFinder(vm, number, date, { number = it }, { date = it }, reduced, imported, { imported = it }) {
                 selection = it
                 number = it.journey.key.trainNo
             }
@@ -187,6 +190,8 @@ internal fun RailMapScreen(
     }
 }
 
+private data class TicketOption(val ticket: TicketJourney, val match: FindResult?)
+
 @Composable
 private fun TrainFinder(
     vm: RailMapViewModel,
@@ -195,6 +200,8 @@ private fun TrainFinder(
     setNumber: (String) -> Unit,
     setDate: (String) -> Unit,
     reduced: Boolean,
+    imported: List<TicketOption>,
+    setImported: (List<TicketOption>) -> Unit,
     onChoose: (FollowJourney) -> Unit,
 ) {
     val context = LocalContext.current
@@ -214,14 +221,20 @@ private fun TrainFinder(
     var detected by remember { mutableStateOf<TicketJourney?>(null) }
 
     fun clear() {
+        setImported(emptyList())
         result = null
         error = null
         detected = null
     }
-    suspend fun open(journey: ScheduledJourney, found: FindResult) {
+    suspend fun open(journey: ScheduledJourney, found: FindResult, ticket: TicketJourney? = detected) {
         val followed = vm.follow(journey, found.route)
         if (followed != null) {
-            onChoose(followed.copy(boardingCode = detected?.boardingCode, destinationCode = detected?.destinationCode))
+            val board = followed.route.stops.singleOrNull { it.hasTime && it.code == ticket?.boardingCode }
+            val destination = followed.route.stops.singleOrNull {
+                it.hasTime && it.code == ticket?.destinationCode && (board == null || it.seq > board.seq)
+            }
+            onChoose(followed.copy(boardingCode = board?.code, destinationCode = destination?.code,
+                boardDate = ticket?.date))
         } else error = "Route unavailable. Try another train."
     }
     fun request(block: suspend () -> Unit) {
@@ -240,7 +253,7 @@ private fun TrainFinder(
             }
         }
     }
-    suspend fun lookup(receipt: TicketJourney?) {
+    fun resolveTicket(receipt: TicketJourney?): TicketJourney? {
         fun resolve(code: String?) = when (code) {
             "MUV", "BSBS" -> "BNRS"
             "MGS" -> "DDU"
@@ -248,7 +261,10 @@ private fun TrainFinder(
             "ALY" -> "PRRB"
             else -> code
         }
-        val ticket = receipt?.copy(boardingCode = resolve(receipt.boardingCode), destinationCode = resolve(receipt.destinationCode))
+        return receipt?.copy(boardingCode = resolve(receipt.boardingCode), destinationCode = resolve(receipt.destinationCode))
+    }
+    suspend fun lookup(receipt: TicketJourney?) {
+        val ticket = resolveTicket(receipt)
         val train = ticket?.trainNo ?: TicketSearch.normalizeDigits(number.trim())
         val parsedDate = if (ticket == null && date.isNotBlank()) TicketSearch.parseDate(date) else null
         error = when {
@@ -284,12 +300,62 @@ private fun TrainFinder(
             clear()
             text = ""
             request {
-                val ticket = readTicketPdf(context, uri)?.let(TicketSearch::parse)
-                if (ticket == null) {
+                val tickets = readTicketPdf(context, uri).orEmpty()
+                if (tickets.isEmpty()) {
                     error = "Couldn’t read this ticket. Paste its text below or search by train number."
-                } else lookup(ticket)
+                } else {
+                    val options = tickets.mapNotNull(::resolveTicket).distinct().map { entry ->
+                        TicketOption(entry, vm.find(entry.trainNo, null, entry))
+                    }
+                    setImported(options)
+                }
             }
         }
+    }
+    if (imported.isNotEmpty()) {
+        BackHandler { clear() }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text(if (imported.size > 1) "Choose your journey" else "Check your journey",
+                style = MaterialTheme.typography.headlineLarge, color = colors.onBg)
+            Text("Check boarding dates and stations before you follow. Times are in IST.",
+                style = MaterialTheme.typography.bodyMedium, color = colors.muted)
+            for ((ticket, found) in imported) {
+                HorizontalDivider(color = colors.outline)
+                Text("${ticket.trainNo}  ·  ${ticket.date.format(JourneyDate)}",
+                    style = MaterialTheme.typography.headlineSmall, color = colors.onBg)
+                if (found == null || found.choices.isEmpty()) {
+                    Text("No timetable match. Check the train number or enter it manually.", color = colors.muted)
+                    continue
+                }
+                val board = found.route.stops.singleOrNull { it.hasTime && it.code == ticket.boardingCode }
+                val end = found.route.stops.singleOrNull {
+                    it.hasTime && it.code == ticket.destinationCode && (board == null || it.seq > board.seq)
+                }
+                for (choice in found.choices) {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        fun clock(min: Int?) = if (min == null) "" else journeyTime(choice.startMs + min * 60_000L)
+                        Text(board?.let { "Board  ${clock(it.schedDep)}   ${it.name} (${it.code})" }
+                            ?: "Choose boarding station when tracking", color = colors.onBg)
+                        Text(end?.let { "Arrive  ${clock(it.schedArr)}   ${it.name} (${it.code})" }
+                            ?: "Choose destination when tracking", color = colors.onBg)
+                        if (choice.key.originDate != ticket.date || board == null) {
+                            Text("Train starts at ${found.service.fromCode} on ${choice.key.originDate.format(JourneyDate)}",
+                                style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                        }
+                    }
+                    Button(
+                        onClick = { request { open(choice, found, ticket) } }, enabled = !loading,
+                        colors = actionColors, shape = fieldShape, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) { Text("Follow ${ticket.trainNo}") }
+                }
+            }
+            error?.let { Text(it, color = colors.onBg) }
+            TextButton(onClick = { clear(); useTicket = false }, enabled = !loading) { Text("Clear tickets and search") }
+        }
+        return
     }
     Column(
         Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
