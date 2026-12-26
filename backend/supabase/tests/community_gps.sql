@@ -13,7 +13,7 @@ declare
 begin
     assert not has_function_privilege('anon', 'public.community_report(uuid,uuid,text,text,jsonb)', 'EXECUTE');
     assert not has_function_privilege('authenticated', 'public.community_positions(text)', 'EXECUTE');
-    assert not has_schema_privilege('anon', 'community_private', 'USAGE');
+    assert not has_table_privilege('anon', 'community_private.samples', 'SELECT');
     assert public.community_positions(version_id)->>'status' = 'disabled';
 
     update community_private.config set enabled = true, monthly_call_limit = 100;

@@ -32,23 +32,30 @@ class BackendClient(
         else -> ""
     }
 
+    val privatePilot: Boolean get() = base.isNotEmpty() && base.endsWith("/rest/v1/rpc")
+
     data class CommunitySample(val atMs: Long, val km: Double, val accuracyM: Double)
     data class CommunityFeed(val status: String, val positions: List<PublicPosition>)
 
-    fun communityPositions(catalog: String): CommunityFeed {
+    fun communityPositions(catalog: String, viewerCode: String? = null): CommunityFeed {
         if (!TransportPolicy.validVersion(catalog) || base.isBlank()) return CommunityFeed("disabled", emptyList())
         return try {
-            val (code, text) = request("GET", "/v1/community/positions?catalog=$catalog", null, 8_000)
+            val (code, text) = if (privatePilot) {
+                if (viewerCode.isNullOrBlank()) return CommunityFeed("viewer_required", emptyList())
+                pilotRequest("read", JSONObject().put("p_pass", viewerCode).put("p_catalog", catalog))
+            } else request("GET", "/v1/community/positions?catalog=$catalog", null, 8_000)
             if (code !in 200..299) return CommunityFeed(if (code == 429) "limit" else "unavailable", emptyList())
             val response = JSONObject(text)
             val positions = response.optJSONArray("positions") ?: JSONArray()
             CommunityFeed(response.optString("status"), (0 until minOf(positions.length(), 1000)).mapNotNull { i ->
                 val row = positions.optJSONObject(i) ?: return@mapNotNull null
                 val source = PositionSource.entries.find { it.name == row.optString("source") }
-                    ?.takeIf { it != PositionSource.ESTIMATED } ?: return@mapNotNull null
+                    ?.takeIf { it != PositionSource.ESTIMATED && (privatePilot || it != PositionSource.SIMULATED) }
+                    ?: return@mapNotNull null
                 val motion = TrainMotion.entries.find { it.name == row.optString("motion") } ?: return@mapNotNull null
                 if (row.optString("catalog") != catalog ||
-                    (source == PositionSource.COMMUNITY && motion !in listOf(TrainMotion.MOVING, TrainMotion.STOPPED_UNKNOWN))) {
+                    (source in listOf(PositionSource.COMMUNITY, PositionSource.SIMULATED) &&
+                        motion !in listOf(TrainMotion.MOVING, TrainMotion.STOPPED_UNKNOWN))) {
                     return@mapNotNull null
                 }
                 val correction = motion == TrainMotion.CANCELLED || motion == TrainMotion.DIVERTED
@@ -69,9 +76,14 @@ class BackendClient(
     ): String = try {
         val batch = JSONArray()
         samples.forEach { batch.put(JSONObject().put("ts_ms", it.atMs).put("km", it.km).put("acc", it.accuracyM)) }
-        val body = JSONObject().put("code", code).put("ride", ride).put("trip", trip)
-            .put("catalog", catalog).put("samples", batch).toString().toByteArray(Charsets.UTF_8)
-        val (_, response) = request("POST", "/v1/community/report", body, 8_000)
+        val (_, response) = if (privatePilot) {
+            pilotRequest("report", JSONObject().put("p_code", code).put("p_ride", ride)
+                .put("p_trip", trip).put("p_catalog", catalog).put("p_samples", batch))
+        } else {
+            val body = JSONObject().put("code", code).put("ride", ride).put("trip", trip)
+                .put("catalog", catalog).put("samples", batch).toString().toByteArray(Charsets.UTF_8)
+            request("POST", "/v1/community/report", body, 8_000)
+        }
         JSONObject(response).optString("status", "unavailable")
     } catch (_: Exception) {
         "unavailable"
@@ -79,13 +91,20 @@ class BackendClient(
 
     fun stopCommunity(code: String, ride: String) {
         try {
-            val body = JSONObject().put("code", code).put("ride", ride).toString().toByteArray(Charsets.UTF_8)
-            request("POST", "/v1/community/stop", body, 8_000)
+            if (privatePilot) {
+                pilotRequest("stop", JSONObject().put("p_code", code).put("p_ride", ride))
+            } else {
+                val body = JSONObject().put("code", code).put("ride", ride).toString().toByteArray(Charsets.UTF_8)
+                request("POST", "/v1/community/stop", body, 8_000)
+            }
         } catch (_: Exception) {
             // The server ages out all remaining samples, including when the network is unavailable.
         }
     }
 
+
+    private fun pilotRequest(action: String, json: JSONObject): Pair<Int, String> =
+        request("POST", "/railtrace_pilot_$action", json.toString().toByteArray(Charsets.UTF_8), 8_000)
 
     data class PackInfo(
         val version: String,
@@ -127,7 +146,9 @@ class BackendClient(
             conn.setRequestProperty("User-Agent", "RailTrace/${BuildConfig.VERSION_NAME} (Android)")
             if (credential.isNotBlank()) {
                 conn.setRequestProperty("apikey", credential)
-                conn.setRequestProperty("Authorization", "Bearer $credential")
+                if (!credential.startsWith("sb_publishable_")) {
+                    conn.setRequestProperty("Authorization", "Bearer $credential")
+                }
             }
             if (body != null) {
                 conn.doOutput = true

@@ -78,7 +78,8 @@ object Journeys {
 }
 
 enum class PositionSource(val label: String) {
-    ESTIMATED("Estimated"), COMMUNITY("Live · Passenger GPS"), RAILWAY("Live · Railway")
+    ESTIMATED("Estimated"), COMMUNITY("Live · Passenger GPS"), RAILWAY("Live · Railway"),
+    SIMULATED("Simulated live · GPS")
 }
 
 enum class TrainMotion(val label: String) {

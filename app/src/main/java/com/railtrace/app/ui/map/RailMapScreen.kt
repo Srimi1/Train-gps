@@ -30,11 +30,13 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PauseCircleOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.ViewInAr
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +72,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -124,6 +127,7 @@ internal fun RailMapScreen(initialTrain: String? = null, onBack: (() -> Unit)? =
     var travel by remember { mutableIntStateOf(0) }
     var transitioning by remember { mutableStateOf(false) }
     var find by remember { mutableStateOf(initialTrain != null) }
+    var showViewer by remember { mutableStateOf(false) }
     var stops by remember { mutableStateOf(false) }
     var matches by remember { mutableStateOf<List<MapTrain>>(emptyList()) }
     var recenter by remember { mutableIntStateOf(0) }
@@ -269,6 +273,9 @@ internal fun RailMapScreen(initialTrain: String? = null, onBack: (() -> Unit)? =
                 Text("RailTrace", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = colors.onBg)
                 Text("Rail map", style = MaterialTheme.typography.labelMedium, color = colors.muted)
             }
+            if (vm.privatePilot) IconButton(onClick = { showViewer = true }) {
+                Icon(Icons.Rounded.VpnKey, "Pilot viewer access", tint = colors.onBg)
+            }
             IconButton(onClick = { find = true }) { Icon(Icons.Rounded.Search, "Find a train", tint = colors.onBg) }
             if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.Rounded.Close, "Close map", tint = colors.onBg) }
         }
@@ -348,12 +355,15 @@ internal fun RailMapScreen(initialTrain: String? = null, onBack: (() -> Unit)? =
                         color = TextBright, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("● ${counts.live} Live", color = LiveMint, style = MaterialTheme.typography.labelMedium)
-                        Text("◇ ${(shown - counts.live).coerceAtLeast(0)} Estimated",
+                        val liveText = if (counts.simulated > 0) "● ${counts.simulated} Simulated live" else "● ${counts.live} Live"
+                        Text(liveText, color = LiveMint, style = MaterialTheme.typography.labelMedium)
+                        Text("◇ ${(shown - counts.live - counts.simulated).coerceAtLeast(0)} Estimated",
                             color = EstimateBlue, style = MaterialTheme.typography.labelMedium)
                     }
                     val coverage = when {
                         fleet.error -> "Reopen the map to retry."
+                        fleet.feedStatus == "not_enrolled" -> "Pilot viewer code is invalid or expired."
+                        vm.privatePilot && fleet.feedStatus == "viewer_required" -> "Use Pilot viewer access to open a private feed."
                         counts.unavailable > 0 -> "${counts.unavailable} active schedules without a usable position"
                         fleet.feedStatus != "ok" && counts.live == 0 -> "Waiting for a live feed. Times come from the timetable."
                         else -> "Tap a train or search by number"
@@ -388,6 +398,30 @@ internal fun RailMapScreen(initialTrain: String? = null, onBack: (() -> Unit)? =
                 }
             }
         }
+    }
+    if (showViewer) {
+        var code by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showViewer = false },
+            title = { Text("Pilot viewer access") },
+            text = {
+                OutlinedTextField(
+                    code, { code = it.trim().take(36) }, singleLine = true,
+                    label = { Text("Viewer code") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    supportingText = { Text("Use the code for this private pilot. Viewing works without location permission.") },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = code.length == 36 && runCatching { java.util.UUID.fromString(code) }.isSuccess,
+                    onClick = { vm.setViewerCode(code); showViewer = false },
+                ) { Text("Open pilot feed") }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.setViewerCode(null); showViewer = false }) { Text("Close pilot feed") }
+            },
+        )
     }
     if (find) {
         FindJourneySheet(vm, initialTrain, onDismiss = { find = false }, onChoose = ::choose)
@@ -466,7 +500,7 @@ private fun JourneyCard(
     val service = trip.service
     val upcoming = now < trip.startMs
     val color = when (location?.source) {
-        PositionSource.COMMUNITY, PositionSource.RAILWAY -> LiveMint
+        PositionSource.COMMUNITY, PositionSource.RAILWAY, PositionSource.SIMULATED -> LiveMint
         PositionSource.ESTIMATED -> EstimateBlue
         else -> TextMuted
     }

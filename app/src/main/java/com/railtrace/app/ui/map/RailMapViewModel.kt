@@ -57,12 +57,23 @@ internal data class FleetFrame(
     val trains: List<MapTrain> = emptyList(),
     val unavailable: Int = 0,
     val live: Int = 0,
+    val simulated: Int = 0,
 )
 
 internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = RailRepository(app)
     private val endpoint = TransportPolicy.normalizeBackend(BuildConfig.COMMUNITY_URL, BuildConfig.DEBUG).orEmpty()
     private val client = BackendClient(endpoint)
+    val privatePilot: Boolean get() = client.privatePilot
+    private var viewerCode: String? = null
+
+    fun setViewerCode(code: String?) {
+        if (viewerCode == code) return
+        viewerCode = code
+        stop()
+        _fleet.value = _fleet.value.copy(reports = emptyMap(), lastKnown = emptyMap(), feedStatus = "disabled")
+        start()
+    }
     private var services = emptyList<TrainSummary>()
     private val _fleet = MutableStateFlow(FleetState())
     val fleet = _fleet.asStateFlow()
@@ -97,18 +108,18 @@ internal class RailMapViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     if (endpoint.isNotBlank() && now >= nextPollAt) {
                         val version = _fleet.value.catalogVersion
-                        val feed = withContext(Dispatchers.IO) { client.communityPositions(version) }
+                        val feed = withContext(Dispatchers.IO) { client.communityPositions(version, viewerCode) }
                         val state = _fleet.value
                         val fresh = feed.positions.filter { it.fresh(now) }.associateBy { it.tripId }
                         val previous = state.lastKnown.filterValues { now - it.observedMs < 6 * 3_600_000L }
                         val reports = when (feed.status) {
                             "ok" -> fresh
-                            "limit", "disabled" -> emptyMap()
+                            "limit", "disabled", "viewer_required", "not_enrolled" -> emptyMap()
                             else -> state.reports.filterValues { it.fresh(now) }
                         }
                         _fleet.value = state.copy(reports = reports, lastKnown = previous + fresh, feedStatus = feed.status)
                         nextPollAt = now + when (feed.status) {
-                            "ok" -> 30_000L
+                            "ok" -> if (privatePilot) 10_000L else 30_000L
                             "limit", "disabled" -> 300_000L
                             else -> 60_000L
                         }
@@ -207,6 +218,7 @@ internal fun FleetState.currentReport(id: String): PublicPosition? =
 
 internal fun FleetState.frame(now: Long, advance: Boolean): FleetFrame {
     var live = 0
+    var simulated = 0
     var unavailable = 0
     val markers = buildList(journeys.size) {
         for (journey in journeys) {
@@ -216,7 +228,11 @@ internal fun FleetState.frame(now: Long, advance: Boolean): FleetFrame {
             if (location.point == null) {
                 if (location.motion?.name != "CANCELLED" && location.motion?.name != "DIVERTED") unavailable++
             } else {
-                if (location.source != com.railtrace.app.journey.PositionSource.ESTIMATED) live++
+                when (location.source) {
+                    com.railtrace.app.journey.PositionSource.SIMULATED -> simulated++
+                    com.railtrace.app.journey.PositionSource.COMMUNITY, com.railtrace.app.journey.PositionSource.RAILWAY -> live++
+                    else -> Unit
+                }
                 val next = if (advance && location.source == com.railtrace.app.journey.PositionSource.ESTIMATED) {
                     locateJourney(journey, path, report, catalogVersion, now + 1_000L).point
                 } else null
@@ -224,5 +240,5 @@ internal fun FleetState.frame(now: Long, advance: Boolean): FleetFrame {
             }
         }
     }
-    return FleetFrame(now, markers, unavailable, live)
+    return FleetFrame(now, markers, unavailable, live, simulated)
 }
