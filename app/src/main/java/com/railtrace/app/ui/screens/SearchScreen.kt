@@ -620,7 +620,7 @@ private fun DepartureBoardTrainCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            if (!runsOnSelected && selectedDate != null) {
+            if (!runsOnSelected) {
                 Spacer(Modifier.width(6.dp))
                 Pill("Not on ${Fmt.WEEKDAY_SHORT[selectedDate.dayOfWeek.value - 1]}", colors.red)
             } else if (train.type.isNotBlank()) {

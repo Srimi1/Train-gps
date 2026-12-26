@@ -362,7 +362,7 @@ internal fun RailMapScreen(initialTrain: String? = null, onBack: (() -> Unit)? =
                     }
                     val coverage = when {
                         fleet.error -> "Reopen the map to retry."
-                        fleet.feedStatus == "not_enrolled" -> "Pilot viewer code is invalid or expired."
+                        fleet.feedStatus == "not_enrolled" -> "Pilot feed unavailable. Check your viewer code and pilot hours."
                         vm.privatePilot && fleet.feedStatus == "viewer_required" -> "Use Pilot viewer access to open a private feed."
                         counts.unavailable > 0 -> "${counts.unavailable} active schedules without a usable position"
                         fleet.feedStatus != "ok" && counts.live == 0 -> "Waiting for a live feed. Times come from the timetable."

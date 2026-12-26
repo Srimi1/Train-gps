@@ -83,7 +83,7 @@ object CommunitySharing {
             if (session !== sharing) return@launch
             when (result) {
                 "ok" -> _status.value = SharingStatus(true, "Sharing train progress")
-                "not_enrolled" -> stop(scope, "This invite does not match the active journey")
+                "not_enrolled" -> stop(scope, "Check the invite, journey date, and pilot hours.")
                 "disabled", "limit" -> stop(scope, "Community sharing is paused")
                 else -> {
                     nextSendAt = at + 60_000L

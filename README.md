@@ -99,6 +99,8 @@ The Android Map tab includes an interactive Earth, dated Indian Railways journey
 
 [Live rail map and pilot setup](docs/LIVE_RAIL_MAP.md)
 
+The signed [RailTrace Pilot v2.3.0 APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk) installs alongside the standard app and connects to the invite-only Community GPS pilot. See the [field guide](docs/COMMUNITY_GPS_PILOT.md) and [release audit](docs/PILOT_RELEASE_AUDIT.md).
+
 ## Download & Install (v2.1.0)
 
 Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.1.0`](https://github.com/Srimi1/Train-gps/releases/tag/v2.1.0)**:

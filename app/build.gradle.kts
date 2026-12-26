@@ -21,8 +21,12 @@ val supabaseAnonKey: String =
 
 val communityUrl = providers.gradleProperty("railtrace.communityUrl").orElse("").get()
 val communityKey = providers.gradleProperty("railtrace.communityKey").orElse("").get()
+val communityPilot = providers.gradleProperty("railtrace.communityPilot").orNull == "true"
 require(communityKey.all { it.isLetterOrDigit() || it in "._-" })
 require(communityUrl.none { it == '"' || it == '\\' || it.isISOControl() })
+require(!communityPilot || (communityUrl.startsWith("https://") && communityKey.isNotBlank())) {
+    "A Community GPS pilot build requires its HTTPS endpoint and publishable key."
+}
 
 // Optional release signing: drop a keystore.properties in the repo root with
 // storeFile, storePassword, keyAlias, keyPassword. Without it,
@@ -37,7 +41,8 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.railtrace.app"
+        applicationId = if (communityPilot) "com.railtrace.app.pilot" else "com.railtrace.app"
+        manifestPlaceholders["railtraceAppLabel"] = if (communityPilot) "RailTrace Pilot" else "@string/app_name"
         minSdk = 26
         targetSdk = 36
         versionCode = 5
