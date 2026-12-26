@@ -27,7 +27,7 @@
 
 </div>
 
-**RailTrace Pilot v2.3.0** is the current build. Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk) alongside RailTrace on Android 8.0 or newer. The India map and timetable estimates are available offline. The private pilot feed needs internet access and a journey invite or viewer code. GitHub lists this build as a [pre-release](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.3.0).
+**RailTrace Pilot v2.3.0** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk) alongside RailTrace on Android 8.0 or newer. The India map and timetable estimates are available offline. The private pilot feed needs internet access and a journey invite or viewer code.
 
 ---
 
