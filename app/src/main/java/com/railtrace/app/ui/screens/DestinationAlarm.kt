@@ -1,6 +1,8 @@
 package com.railtrace.app.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -40,15 +42,16 @@ internal fun DestinationAlarm(
         title = { Text("Destination alarm") },
         text = {
             Column {
-                Text("A short alert about 1 minute before estimated arrival. Keep onboard tracking and notifications on.")
+                Text("Choose your stop. You’ll get one alert about a minute before arrival while tracking is on. Timing is estimated.")
                 if (suggestedCode != null && suggested == null) {
                     Text("Check your ticket. $suggestedCode could not be matched to a single later stop.")
                 }
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.heightIn(max = 240.dp), state = list) {
+                LazyColumn(Modifier.heightIn(max = 252.dp).selectableGroup(), state = list) {
                     items(choices) { index ->
                         val stop = stops[index]
-                        Row(Modifier.fillMaxWidth().clickable { selected = index }.padding(vertical = 12.dp),
+                        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .selectable(selected == index, role = Role.RadioButton) { selected = index }.padding(vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(selected == index, onClick = null)
                             Spacer(Modifier.width(12.dp))
@@ -59,7 +62,7 @@ internal fun DestinationAlarm(
             }
         },
         confirmButton = {
-            TextButton(enabled = selected != null, onClick = { onConfirm(selected); open = false }) {
+            Button(enabled = selected != null, onClick = { onConfirm(selected); open = false }) {
                 Text("Set 1 min alert")
             }
         },

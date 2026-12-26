@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,7 +34,6 @@ import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,12 +54,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,16 +109,18 @@ internal fun RailMapScreen(
 
     Column(Modifier.fillMaxSize().background(colors.bg)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selected == null) RailTraceMark(size = 32.dp, livePulse = false)
+            if (selected == null) RailTraceMark(size = 30.dp, livePulse = false)
             Column(Modifier.weight(1f)) {
                 val service = selected?.journey?.service
                 Text(
                     if (service == null) "RailTrace" else "${service.trainNo} · ${service.name}",
-                    style = if (service == null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                    style = if (service == null) MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold, letterSpacing = (-.6).sp,
+                    ) else MaterialTheme.typography.titleMedium,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, color = colors.onBg,
                 )
                 if (selected != null && service != null) {
@@ -143,7 +150,7 @@ internal fun RailMapScreen(
         }
         if (feedNote != null) Text(
             feedNote, Modifier.padding(horizontal = 18.dp, vertical = 5.dp),
-            style = MaterialTheme.typography.bodySmall, color = colors.blue,
+            style = MaterialTheme.typography.bodySmall, color = colors.muted,
         )
         if (selected == null) {
             TrainFinder(vm, number, date, { number = it }, { date = it }, reduced) {
@@ -194,6 +201,11 @@ private fun TrainFinder(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val colors = RailTheme.colors
+    val actionColors = ButtonDefaults.buttonColors(
+        containerColor = if (colors.isDark) JourneyPaper else JourneyInk,
+        contentColor = if (colors.isDark) JourneyInk else JourneyPaper,
+    )
+    val fieldShape = RoundedCornerShape(10.dp)
     var useTicket by rememberSaveable { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<FindResult?>(null) }
@@ -280,19 +292,37 @@ private fun TrainFinder(
         }
     }
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         RailPanorama(reduced)
         val found = result
         Text(
             if (found == null) "Find your train" else "Choose your departure",
-            style = MaterialTheme.typography.headlineLarge, color = colors.onBg,
+            style = MaterialTheme.typography.headlineLarge.copy(letterSpacing = (-1).sp),
+            modifier = Modifier.padding(top = 5.dp), color = colors.onBg,
         )
         if (found == null) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!useTicket, { useTicket = false; text = ""; clear() }, { Text("Train number") }, enabled = !loading)
-                FilterChip(useTicket, { useTicket = true; clear() }, { Text("Ticket PDF or text") }, enabled = !loading)
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                listOf("Train number", "Ticket PDF or text").forEachIndexed { index, label ->
+                    val active = useTicket == (index == 1)
+                    Column(
+                        Modifier.weight(1f).selectable(
+                            selected = active, enabled = !loading, role = Role.Tab,
+                            onClick = {
+                                useTicket = index == 1
+                                if (!useTicket) text = ""
+                                clear()
+                            },
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                            Text(label, style = MaterialTheme.typography.labelLarge,
+                                color = if (active) colors.onBg else colors.muted)
+                        }
+                        HorizontalDivider(thickness = 2.dp, color = if (active) colors.onBg else colors.outline)
+                    }
+                }
             }
             if (useTicket) {
                 Button(
@@ -303,9 +333,9 @@ private fun TrainFinder(
                             error = "File picker unavailable. Paste your ticket text below."
                         }
                     },
-                    enabled = !loading, shape = RoundedCornerShape(16.dp),
+                    enabled = !loading, shape = fieldShape,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = JourneyMint, contentColor = JourneyInk),
+                    colors = actionColors,
                 ) {
                     Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(20.dp))
                     Text(if (loading && text.isEmpty()) "Reading ticket…" else "Open ticket PDF", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
@@ -315,7 +345,7 @@ private fun TrainFinder(
                 error?.let { Text(it, color = colors.red, style = MaterialTheme.typography.bodyMedium) }
                 OutlinedTextField(
                     text, { text = it.take(8_000); clear() }, Modifier.fillMaxWidth(),
-                    label = { Text("Or paste ticket text") }, minLines = 3, maxLines = 5, enabled = !loading,
+                    label = { Text("Or paste ticket text") }, shape = fieldShape, minLines = 3, maxLines = 5, enabled = !loading,
                     supportingText = { Text("Include the train number, date and destination.") },
                 )
                 TextButton(enabled = !loading, onClick = {
@@ -330,8 +360,11 @@ private fun TrainFinder(
                 OutlinedTextField(
                     number, { setNumber(TicketSearch.normalizeDigits(it).filter(Char::isDigit).take(5)); clear() },
                     Modifier.fillMaxWidth(), singleLine = true, label = { Text("Train number") },
+                    textStyle = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = FontFamily.Monospace, letterSpacing = 2.sp,
+                    ),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                    enabled = !loading, placeholder = { Text("15126") }, shape = RoundedCornerShape(15.dp),
+                    enabled = !loading, placeholder = { Text("15126") }, shape = fieldShape,
                 )
                 OutlinedTextField(
                     date, { setDate(it.take(20)); clear() }, Modifier.fillMaxWidth(),
@@ -339,13 +372,13 @@ private fun TrainFinder(
                     supportingText = { Text("Leave blank for the current or next journey.") },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search() }),
-                    enabled = !loading, singleLine = true, shape = RoundedCornerShape(15.dp),
+                    enabled = !loading, singleLine = true, shape = fieldShape,
                 )
             }
             Button(
-                onClick = ::search, enabled = !loading && (!useTicket || text.isNotBlank()), shape = RoundedCornerShape(16.dp),
+                onClick = ::search, enabled = !loading && (!useTicket || text.isNotBlank()), shape = fieldShape,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = JourneyMint, contentColor = JourneyInk),
+                colors = actionColors,
             ) {
                 Icon(Icons.Rounded.Search, null, Modifier.size(20.dp))
                 Text(
@@ -363,7 +396,7 @@ private fun TrainFinder(
             for (choice in found.choices) {
                 HorizontalDivider()
                 Row(
-                    Modifier.fillMaxWidth().clickable(enabled = !loading) { request { open(choice, found) } }
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = !loading) { request { open(choice, found) } }
                         .padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -380,7 +413,7 @@ private fun TrainFinder(
                         Text("Origin departure · ${choice.key.originDate.format(JourneyDate)}", fontWeight = FontWeight.SemiBold)
                         Text("${found.service.fromCode} → ${found.service.toCode}  ·  ${journeyTime(choice.startMs)} IST")
                     }
-                    Text("Follow", color = colors.green, style = MaterialTheme.typography.labelLarge)
+                    Text("Follow", color = colors.onBg, style = MaterialTheme.typography.labelLarge)
                 }
             }
             TextButton(onClick = ::clear, enabled = !loading) { Text("Edit search") }

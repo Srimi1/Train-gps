@@ -7,14 +7,18 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -35,9 +39,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -49,6 +53,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -58,15 +63,13 @@ import com.railtrace.app.journey.PositionSource
 import com.railtrace.app.journey.TrainLocation
 import com.railtrace.app.journey.TrainMotion
 import com.railtrace.app.ui.Fmt
+import com.railtrace.app.ui.theme.RailTheme
 import java.util.Locale
 import kotlin.math.cos
 
-internal val LiveMint = Color(0xFF77F2BC)
-internal val EstimateBlue = Color(0xFF7CCAF2)
-internal val HoldAmber = Color(0xFFFFCB78)
-private val MapInk = Color(0xFF0C1E29)
-private val StationWhite = Color(0xFFF2FCFF)
-private val Track = Color(0xFF81A7B8)
+private data class MapPalette(val paper: Color, val ink: Color, val track: Color)
+private val NightMap = MapPalette(Color(0xFF111111), Color.White, Color(0xFF959595))
+private val DayMap = MapPalette(Color(0xFFF7F7F7), Color(0xFF0A0A0A), Color(0xFF787878))
 
 private data class MapStation(val stop: RouteStop, val point: Offset)
 private data class NameTag(val station: MapStation, val bounds: Rect, val text: String)
@@ -99,11 +102,12 @@ internal fun SingleTrainMap(
     modifier: Modifier = Modifier,
     platform: (RouteStop) -> String,
 ) {
+    val palette = if (RailTheme.colors.isDark) NightMap else DayMap
     val route = selected.route
     val points = remember(route) { project(route.stops) }
     if (points.isEmpty()) {
-        Box(modifier.background(MapInk), contentAlignment = Alignment.Center) {
-            Text("Route coordinates unavailable", color = StationWhite)
+        Box(modifier.background(palette.paper), contentAlignment = Alignment.Center) {
+            Text("Route coordinates unavailable", color = palette.ink)
         }
         return
     }
@@ -142,11 +146,6 @@ internal fun SingleTrainMap(
             )
         }
     }
-    val accent = when {
-        location?.motion == TrainMotion.HOLDING -> HoldAmber
-        location?.source == PositionSource.ESTIMATED -> EstimateBlue
-        else -> LiveMint
-    }
     val next = stations.firstOrNull { it.stop.hasTime && it.stop.distanceKm > (km ?: -1.0) }
     val textPaint = remember(density) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -157,6 +156,26 @@ internal fun SingleTrainMap(
     val tags = remember(stations, next, inspected, textPaint) {
         nameTags(stations, next, inspected, textPaint, size, density.density)
     }
+    // Preserve every route vertex for interpolation. At overview scale, only draw
+    // station symbols with room around them. Zoom reveals the intermediate points.
+    val symbols = remember(stations, tags, next, inspected, density) {
+        val priority = listOfNotNull(stations.firstOrNull { it.stop == inspected }, next) +
+            tags.map { it.station } + listOf(stations.first(), stations.last())
+        val selectedSymbols = mutableListOf<MapStation>()
+        val bounds = Rect(Offset.Zero, Size(size.width.toFloat(), size.height.toFloat()))
+        val gap = density.density
+        for (station in (priority + stations.filter { it.stop.hasTime } + stations).distinct()) {
+            if (!bounds.contains(station.point)) continue
+            if (selectedSymbols.none {
+                    val minDistance = if (station.stop.hasTime || it.stop.hasTime) 12f * gap else 8f * gap
+                    (station.point - it.point).getDistanceSquared() < minDistance * minDistance
+                }) selectedSymbols.add(station)
+        }
+        selectedSymbols
+    }
+    val dash = remember(density) {
+        with(density) { PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 5.dp.toPx())) }
+    }
     val routeLine = remember(stations) {
         Path().apply {
             moveTo(stations.first().point.x, stations.first().point.y)
@@ -165,7 +184,7 @@ internal fun SingleTrainMap(
     }
     Box(
         modifier.clipToBounds().onSizeChanged { size = it }
-            .background(Brush.verticalGradient(listOf(Color(0xFF173743), MapInk))),
+            .background(palette.paper),
     ) {
         Canvas(
             Modifier.fillMaxSize()
@@ -173,48 +192,56 @@ internal fun SingleTrainMap(
                     contentDescription = "Train ${route.trainNo} route from ${route.stops.first().name} to ${route.stops.last().name}"
                 }
                 .transformable(transform, canPan = { zoom > 1f })
-                .pointerInput(stations, tags) {
+                .pointerInput(symbols, tags) {
                     detectTapGestures { tap ->
-                        val hit = tags.firstOrNull { it.bounds.contains(tap) }?.station
-                            ?: stations.minByOrNull { (it.point - tap).getDistanceSquared() }
+                        val hit = tags.firstOrNull { it.station in symbols && it.bounds.contains(tap) }?.station
+                            ?: symbols.minByOrNull { (it.point - tap).getDistanceSquared() }
                                 ?.takeIf { (it.point - tap).getDistance() <= 20.dp.toPx() }
                         inspected = hit?.stop?.takeUnless { it == inspected }
                     }
                 },
         ) {
-            val spacing = 20.dp.toPx()
+            val spacing = 24.dp.toPx()
             for (column in 0..(this.size.width / spacing).toInt()) {
                 for (row in 0..(this.size.height / spacing).toInt()) {
-                    drawCircle(Track.copy(alpha = .18f), .8.dp.toPx(), Offset(column * spacing, row * spacing))
+                    drawCircle(palette.ink.copy(alpha = .12f), .7.dp.toPx(), Offset(column * spacing, row * spacing))
                 }
             }
-            drawPath(routeLine, MapInk, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(routeLine, Track, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(routeLine, palette.paper, style = Stroke(8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawPath(routeLine, palette.track, style = Stroke(
+                2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round, pathEffect = dash,
+            ))
             val travelled = marker?.value?.toDouble()
-            val train = travelled?.let { drawProgress(stations, it, accent) }
-            val visible = Rect(Offset.Zero, this.size)
-            for (station in stations) {
-                if (!visible.contains(station.point)) continue
+            val train = travelled?.let { drawProgress(stations, it, palette.ink) }
+            for (station in symbols) {
                 val passed = travelled != null && station.stop.distanceKm <= travelled
-                val tint = if (passed) accent else StationWhite
-                if (station.stop.hasTime) {
-                    drawCircle(MapInk, 6.dp.toPx(), station.point)
-                    drawCircle(tint, 4.dp.toPx(), station.point, style = Stroke(2.dp.toPx()))
-                } else {
-                    drawCircle(tint, 1.6.dp.toPx(), station.point)
-                }
+                drawStation(station.point, station.stop.hasTime, passed, palette)
             }
             for (tag in tags) {
-                if (train != null && tag.bounds.inflate(16.dp.toPx()).contains(train)) continue
+                if (tag.station !in symbols) continue
+                if (train != null && tag.bounds.inflate(20.dp.toPx()).contains(train)) continue
                 val highlight = tag.station.stop == inspected || (tag.station == next && km != null)
-                drawTag(tag, textPaint, if (highlight) accent else StationWhite, highlight)
+                drawTag(tag, textPaint, palette, highlight)
             }
-            if (train != null) drawTrainPin(train, accent)
+            if (train != null) drawTrainPin(
+                train, palette, if (location?.source == PositionSource.ESTIMATED) dash else null,
+                location?.motion == TrainMotion.HOLDING,
+            )
         }
-        Text("◉  Stop       •  Pass", color = StationWhite, fontSize = 12.sp,
-            modifier = Modifier.align(Alignment.TopStart).padding(14.dp))
+        Row(
+            Modifier.align(Alignment.TopStart).padding(10.dp)
+                .background(palette.paper, RoundedCornerShape(4.dp)).padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for (stop in listOf(true, false)) {
+                Canvas(Modifier.size(14.dp)) { drawStation(center, stop, false, palette) }
+                Text(if (stop) "Stop" else "Pass", color = palette.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
         IconButton(
-            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).background(MapInk, CircleShape),
+            modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).background(palette.paper, CircleShape)
+                .border(1.dp, palette.ink.copy(alpha = .32f), CircleShape),
             onClick = {
                 if (zoom > 1f) {
                     zoom = 1f
@@ -228,8 +255,8 @@ internal fun SingleTrainMap(
                 }
             },
         ) {
-            if (zoom > 1f) Icon(Icons.Rounded.CenterFocusStrong, "Fit entire route", tint = StationWhite)
-            else Icon(Icons.Rounded.ZoomIn, "Zoom to station", tint = StationWhite)
+            if (zoom > 1f) Icon(Icons.Rounded.CenterFocusStrong, "Fit entire route", tint = palette.ink)
+            else Icon(Icons.Rounded.ZoomIn, "Zoom to station", tint = palette.ink)
         }
         inspected?.let { stop ->
             val detail = if (stop.hasTime) {
@@ -238,9 +265,9 @@ internal fun SingleTrainMap(
             } else "Pass through"
             Text(
                 "${stop.name} · $detail · ${Fmt.km(stop.distanceKm)}",
-                color = StationWhite, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                color = palette.paper, fontSize = 13.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(8.dp)
-                    .background(MapInk, CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+                    .background(palette.ink, RoundedCornerShape(6.dp)).padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
     }
@@ -267,7 +294,7 @@ private fun nameTags(
         val margin = 7 * dp
         if (width > size.width - 2 * margin) continue
         val left = (point.x - width / 2).coerceIn(margin, size.width - width - margin)
-        val offset = 18 * dp
+        val offset = 21 * dp
         val above = Rect(Offset(left, point.y - height - offset), Size(width, height))
         val below = Rect(Offset(left, point.y + offset), Size(width, height))
         val right = Rect(Offset(point.x + offset, point.y - height / 2), Size(width, height))
@@ -285,11 +312,28 @@ private fun nameTags(
     return tags
 }
 
-private fun DrawScope.drawTag(tag: NameTag, paint: Paint, color: Color, highlight: Boolean) {
+private fun DrawScope.drawStation(point: Offset, stop: Boolean, passed: Boolean, palette: MapPalette) {
+    if (stop) {
+        drawCircle(palette.paper, 6.5.dp.toPx(), point)
+        drawCircle(palette.ink, 4.5.dp.toPx(), point, style = Stroke(2.dp.toPx()))
+        if (passed) drawCircle(palette.ink, 2.dp.toPx(), point)
+    } else {
+        drawCircle(palette.paper, 3.2.dp.toPx(), point)
+        drawCircle(palette.ink, 2.dp.toPx(), point)
+    }
+}
+
+private fun DrawScope.drawTag(tag: NameTag, paint: Paint, palette: MapPalette, highlight: Boolean) {
     val rect = tag.bounds
-    drawLine(color.copy(alpha = .55f), tag.station.point, rect.center, 1.dp.toPx())
-    drawRoundRect(if (highlight) color else MapInk, rect.topLeft, rect.size, CornerRadius(6.dp.toPx()))
-    paint.color = (if (highlight) MapInk else color).toArgb()
+    val radius = CornerRadius(4.dp.toPx())
+    val point = tag.station.point
+    val delta = rect.center - point
+    drawLine(palette.track, point + delta * (6.dp.toPx() / delta.getDistance()), rect.center, 1.dp.toPx())
+    drawRoundRect(if (highlight) palette.ink else palette.paper, rect.topLeft, rect.size, radius)
+    if (!highlight) drawRoundRect(
+        palette.ink.copy(alpha = .28f), rect.topLeft, rect.size, radius, style = Stroke(1.dp.toPx()),
+    )
+    paint.color = (if (highlight) palette.paper else palette.ink).toArgb()
     drawContext.canvas.nativeCanvas.drawText(
         tag.text, rect.left + 7.dp.toPx(), rect.center.y - (paint.ascent() + paint.descent()) / 2, paint,
     )
@@ -311,16 +355,26 @@ private fun DrawScope.drawProgress(stations: List<MapStation>, km: Double, color
     return position
 }
 
-private fun DrawScope.drawTrainPin(point: Offset, color: Color) {
+private fun DrawScope.drawTrainPin(point: Offset, palette: MapPalette, estimateDash: PathEffect?, holding: Boolean) {
     val unit = 1.dp.toPx()
-    drawCircle(color.copy(alpha = .17f), 22 * unit, point)
-    drawCircle(MapInk, 16 * unit, point)
-    drawCircle(color, 14 * unit, point)
-    drawRoundRect(MapInk, point - Offset(7 * unit, 9 * unit), Size(14 * unit, 16 * unit), CornerRadius(4 * unit))
+    val color = palette.ink
+    drawCircle(palette.paper, 21 * unit, point)
+    drawCircle(color, 19 * unit, point, style = Stroke(1.5f * unit, pathEffect = estimateDash))
+    drawCircle(color, 16 * unit, point)
+    drawRoundRect(palette.paper, point - Offset(7 * unit, 9 * unit), Size(14 * unit, 16 * unit), CornerRadius(4 * unit))
     drawRoundRect(color, point - Offset(5 * unit, 6 * unit), Size(10 * unit, 5 * unit), CornerRadius(unit))
     for (side in listOf(-1, 1)) {
         drawCircle(color, 1.25f * unit, point + Offset(3.7f * side * unit, 3 * unit))
-        drawLine(MapInk, point + Offset(3 * side * unit, 6 * unit), point + Offset(6 * side * unit, 9 * unit),
+        drawLine(palette.paper, point + Offset(3 * side * unit, 6 * unit), point + Offset(6 * side * unit, 9 * unit),
             strokeWidth = 2 * unit, cap = StrokeCap.Round)
+    }
+    if (holding) {
+        val badge = point + Offset(13 * unit, -13 * unit)
+        drawCircle(palette.paper, 8 * unit, badge)
+        drawCircle(color, 6.5f * unit, badge)
+        for (side in listOf(-1, 1)) {
+            val x = side * 2 * unit
+            drawLine(palette.paper, badge + Offset(x, -3 * unit), badge + Offset(x, 3 * unit), 2 * unit)
+        }
     }
 }

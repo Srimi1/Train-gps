@@ -17,7 +17,9 @@ TRACK_PANELS = 34
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 
-def material(name, rgb, roughness=.38, metallic=.0, emission=0):
+def material(name, tone, roughness=.38, metallic=.0, emission=0):
+    # Linear-light neutral values keep the bright coaches legible against dark terrain.
+    rgb = (tone, tone, tone)
     mat = bpy.data.materials.new(name)
     mat.diffuse_color = (*rgb, 1)
     mat.use_nodes = True
@@ -30,24 +32,24 @@ def material(name, rgb, roughness=.38, metallic=.0, emission=0):
         node.inputs['Emission Strength'].default_value = emission
     return mat
 
-ink = material('Midnight rubber', (.029, .046, .076), .48)
-window = material('Blue glass', (.049, .17, .24), .25, .28)
-window_glint = material('Glass edge', (.26, .61, .66), .29)
-ivory = material('Warm ivory', (.92, .86, .70))
-steel = material('Brushed rail', (.42, .56, .62), .28, .68)
-tie = material('Sleeper', (.24, .26, .27), .72)
-ballast = material('Ballast', (.18, .23, .24), .92)
-grass = material('Meadow', (.175, .34, .205), .89)
-foliage = material('Foliage', (.065, .31, .205), .88)
-lime = material('New leaves', (.385, .586, .194), .95)
-field = material('Paddy', (.38, .535, .22), .92)
-pond = material('Water', (.062, .416, .47), .28)
-path = material('Footpath', (.735, .5, .26), .91)
-brick = material('Clay tile', (.67, .198, .098), .85)
-platform = material('Platform concrete', (.52, .49, .42), .8)
-roof = material('Platform mint', (.035, .29, .24))
-safety = material('Platform stripe', (1.0, .64, .17), .47, emission=.08)
-lamp = material('Warm lamp', (1.0, .81, .43), .27, emission=2.0)
+ink = material('Midnight rubber', .008, .54)
+window = material('Graphite glass', .019, .21, .32)
+window_glint = material('Silver glass edge', .45, .24)
+ivory = material('Porcelain roof', .68, .34, .13)
+steel = material('Brushed silver', .74, .30, .48)
+tie = material('Sleeper', .041, .72)
+ballast = material('Ballast', .165, .92)
+grass = material('Meadow', .050, .89)
+foliage = material('Foliage', .024, .88)
+leaves = material('New leaves', .148, .95)
+field = material('Paddy', .092, .92)
+pond = material('Water', .035, .16)
+path = material('Footpath', .230, .91)
+brick = material('Slate tile', .068, .85)
+platform = material('Platform concrete', .347, .8)
+roof = material('Graphite canopy', .054, .34, .22)
+safety = material('Platform stripe', .92, .47, emission=.08)
+lamp = material('White lamp', 1.0, .27, emission=1.9)
 
 def empty(name, location, parent=None):
     obj = bpy.data.objects.new(name, None)
@@ -152,7 +154,7 @@ def scenery():
         cube('Field', (9.9, 4.8, .07), (0, -4.5, -.066), field if i % 2 else grass, .02, group)
         for row in range(6):
             cube('Crop row', (9.45, .17, .075), (0, -2.6 - row * .65, .002),
-                 lime if i % 2 else field, 0, group)
+                 leaves if i % 2 else field, 0, group)
         for x in (-4.4, -.4, 3.7):
             cube('Marker base', (.126, .126, .31), (x, -1.095, .068), ivory, 0, group)
             cube('Marker cap', (.126, .126, .09), (x, -1.095, .268), safety, 0, group)
@@ -161,7 +163,7 @@ def scenery():
             size = .39 + ((3 * j + i) % 5) * .11
             cube('Tree trunk', (.135, .135, .6), (x, y, .21), tie, 0, group)
             canopy('Tree crown', group, (x, y, .51 + size * .54), (size, size, size * 1.25),
-                   lime if (i + j) % 3 == 0 else foliage)
+                   leaves if (i + j) % 3 == 0 else foliage)
             if j % 2 == 0:
                 canopy('Verge', group, (x, -1.93, .044), (.37, .2, .2), foliage)
         if i % 2:
@@ -197,7 +199,7 @@ def station():
             cube('Bench leg', (.05, .12, .31), (x + sign * .25, 2.27, .52), ink, .015, group)
     cube('Canopy trim', (7.59, .055, .074), (-1.65, 1.539, 1.85), safety, .015, group)
     for x in (-5.1, -2.8, -.5, 1.8):
-        cube('Warm light', (.62, .11, .042), (x, 1.76, 1.763), lamp, .012, group)
+        cube('Canopy light', (.62, .11, .042), (x, 1.76, 1.763), lamp, .012, group)
     for x in (-5.58, 3.13):
         cube('Lamp post', (.071, .071, 1.58), (x, 1.44, 1.108), ink, .012, group)
         cube('Platform light', (.23, .23, .26), (x, 1.44, 1.966), lamp, .034, group)
@@ -223,14 +225,14 @@ def add_editing_camera():
     bpy.ops.object.light_add(type='AREA', location=(-5, 5, 5))
     fill = bpy.context.object
     fill.data.energy = 800
-    fill.data.color = (.36, .63, 1.0)
+    fill.data.color = (1.0, 1.0, 1.0)
     fill.data.size = 6
     look_at(fill, (-2, 0, .4))
 
 FLEETS = {
-    'express': ((.56, .19, .095), (.95, .65, .23)),
-    'streamlined': ((.76, .87, .89), (.05, .30, .53)),
-    'suburban': ((.10, .48, .40), (.98, .70, .31)),
+    'express': (.90, .044),
+    'streamlined': (.96, .015),
+    'suburban': (.78, .12),
 }
 ASSETS.mkdir(parents=True, exist_ok=True)
 DESIGN.mkdir(parents=True, exist_ok=True)

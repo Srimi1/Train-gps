@@ -22,7 +22,7 @@ val RailTypography = Typography(
         fontWeight = FontWeight.Bold,
         fontSize = 30.sp,
         lineHeight = 35.sp,
-        letterSpacing = (-0.4).sp,
+        letterSpacing = (-0.8).sp,
         fontFeatureSettings = "tnum",
     ),
     headlineMedium = TextStyle(
@@ -50,13 +50,13 @@ val RailTypography = Typography(
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.5.sp,
+        fontSize = 16.sp,
         lineHeight = 21.sp,
     ),
     bodyLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
+        fontSize = 16.sp,
         lineHeight = 22.sp,
     ),
     bodyMedium = TextStyle(
@@ -68,7 +68,7 @@ val RailTypography = Typography(
     bodySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 12.5.sp,
+        fontSize = 13.sp,
         lineHeight = 18.sp,
     ),
     labelLarge = TextStyle(
@@ -76,7 +76,7 @@ val RailTypography = Typography(
         fontWeight = FontWeight.SemiBold,
         fontSize = 14.sp,
         lineHeight = 18.sp,
-        letterSpacing = 0.15.sp,
+        letterSpacing = 0.16.sp,
         fontFeatureSettings = "tnum",
     ),
     labelMedium = TextStyle(
@@ -90,7 +90,7 @@ val RailTypography = Typography(
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
+        fontSize = 12.sp,
         lineHeight = 14.sp,
         letterSpacing = 0.45.sp,
         fontFeatureSettings = "tnum",

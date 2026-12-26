@@ -3,6 +3,10 @@ package com.railtrace.app.ui.map
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +32,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.railtrace.app.engine.RouteStop
-import com.railtrace.app.journey.PositionSource
 import com.railtrace.app.journey.TrainLocation
 import com.railtrace.app.journey.TrainMotion
 import com.railtrace.app.journey.locateJourney
@@ -41,9 +44,9 @@ import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
 
-internal val JourneyMint = Color(0xFF83F0C8)
-internal val JourneyInk = Color(0xFF082521)
-private val Pale = Color(0xFFBAD0D3)
+internal val JourneyPaper = Color(0xFFF5F5F5)
+internal val JourneyInk = Color(0xFF101010)
+
 private enum class JourneyPage(val label: String) { MAP("Map"), STOPS("Stations"), SCENE("3D view") }
 
 @Composable
@@ -79,21 +82,19 @@ internal fun TrainJourneyView(
     fun platform(stop: RouteStop) = fleet.platformFor(journey, stop, now)?.let { "Platform $it" } ?: "Platform unconfirmed"
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                .background(colors.surface2, RoundedCornerShape(14.dp)).padding(3.dp),
-        ) {
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
             JourneyPage.entries.forEach { option ->
                 val active = page == option
-                Surface(
-                    onClick = { page = option }, modifier = Modifier.weight(1f),
-                    enabled = option == JourneyPage.STOPS || path != null,
-                    shape = RoundedCornerShape(12.dp), color = if (active) JourneyMint else Color.Transparent,
-                    contentColor = if (active) JourneyInk else if (path == null) colors.muted else colors.onBg,
+                val enabled = option == JourneyPage.STOPS || path != null
+                Column(
+                    Modifier.weight(1f).selectable(active, enabled, Role.Tab) { page = option },
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Box(Modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
-                        Text(option.label, style = MaterialTheme.typography.labelLarge)
+                    Box(Modifier.heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
+                        Text(option.label, style = MaterialTheme.typography.labelLarge,
+                            color = if (active) colors.onBg else colors.muted.copy(alpha = if (enabled) 1f else .6f))
                     }
+                    HorizontalDivider(thickness = 2.dp, color = if (active) colors.onBg else colors.outline)
                 }
             }
         }
@@ -101,7 +102,7 @@ internal fun TrainJourneyView(
             val index = stops.indexOfFirst { it == (current ?: last ?: next) }.coerceAtLeast(0)
             val list = rememberLazyListState(initialFirstVisibleItemIndex = index)
             Text(
-                "Timetable · IST    /    ${stops.count { it.hasTime }} scheduled stations",
+                "${stops.count { it.hasTime }} stops  ·  ${stops.count { !it.hasTime }} pass-throughs  ·  IST",
                 Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = colors.muted,
                 style = MaterialTheme.typography.labelMedium,
             )
@@ -129,7 +130,7 @@ internal fun TrainJourneyView(
             }
         } else {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(280.dp)) {
+                Box(Modifier.fillMaxWidth().height(280.dp)) {
                     if (page == JourneyPage.SCENE && path != null) {
                         JourneyScene(selected, location, reduced, visible)
                     } else {
@@ -143,21 +144,21 @@ internal fun TrainJourneyView(
                     else -> "Position unavailable"
                 }
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
-                        .background(Color(0xFF122A34), RoundedCornerShape(20.dp)).padding(16.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(source, style = MaterialTheme.typography.labelLarge,
-                            color = if (location.source == PositionSource.ESTIMATED) Color(0xFF9BD5FF) else JourneyMint)
+                            color = colors.onBg)
                         if (location.source != null && location.motion != null) {
+                            Spacer(Modifier.weight(1f))
                             val icon = when (location.motion) {
                                 TrainMotion.HOLDING -> Icons.Rounded.HourglassTop
                                 TrainMotion.STATION_STOP, TrainMotion.ESTIMATED_STOP -> Icons.Rounded.PauseCircleOutline
                                 else -> Icons.Rounded.Train
                             }
-                            Icon(icon, null, modifier = Modifier.size(16.dp), tint = Pale)
-                            Text(location.motion.label, style = MaterialTheme.typography.labelMedium, color = Pale)
+                            Icon(icon, null, modifier = Modifier.size(16.dp), tint = colors.muted)
+                            Text(if (location.motion == TrainMotion.ESTIMATED_STOP) "At station" else location.motion.label, style = MaterialTheme.typography.labelMedium, color = colors.muted)
                         }
                     }
                     if (last != null || next != null) {
@@ -183,18 +184,24 @@ internal fun TrainJourneyView(
                             val offset = if (departs) stop.schedDep else stop.schedArr
                             val verb = if (departs) "Dep" else "Arr"
                             val scheduled = journeyTime(journey.startMs + offset!! * 60_000L)
-                            Text("Sched. $verb $scheduled IST · ${platform(stop)}", color = Color.White,
-                                style = MaterialTheme.typography.bodyMedium)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text("Sched. $verb $scheduled IST", color = colors.onBg,
+                                    style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                                Text(platform(stop), color = colors.muted, style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+                            }
                         }
-                        if (passing != null) Text("Passes ${passing.name} · No stop", color = Pale,
+                        if (passing != null) Text("Passes ${passing.name} · No stop", color = colors.muted,
                             style = MaterialTheme.typography.bodySmall)
                     }
                     location.observedMs?.let {
-                        Text("Last report ${journeyTime(it)} IST", color = Pale, style = MaterialTheme.typography.labelMedium)
+                        Text("Last report ${journeyTime(it)} IST", color = colors.muted, style = MaterialTheme.typography.labelMedium)
                     }
                 }
-                if (onOpenTrain != null) TextButton(
-                    onClick = { onOpenTrain(journey.key.trainNo, selected.boardingCode, selected.destinationCode) }, modifier = Modifier.padding(start = 10.dp),
+                if (onOpenTrain != null) Button(
+                    onClick = { onOpenTrain(journey.key.trainNo, selected.boardingCode, selected.destinationCode) },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Rounded.GpsFixed, null, Modifier.size(17.dp))
                     Text("Track onboard & set alarm", Modifier.padding(start = 7.dp))
@@ -206,28 +213,31 @@ internal fun TrainJourneyView(
 
 @Composable
 private fun StationHeading(label: String, stop: RouteStop, modifier: Modifier, end: Boolean = false) {
+    val colors = RailTheme.colors
     Column(modifier, horizontalAlignment = if (end) Alignment.End else Alignment.Start) {
-        Text(label, color = Pale, style = MaterialTheme.typography.labelMedium)
-        Text(stop.name.ifBlank { stop.code }, color = Color.White, style = MaterialTheme.typography.titleLarge,
+        Text(label, color = colors.muted, style = MaterialTheme.typography.labelMedium)
+        Text(stop.name.ifBlank { stop.code }, color = colors.onBg, style = MaterialTheme.typography.headlineSmall,
+            textAlign = if (end) TextAlign.End else TextAlign.Start,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
 @Composable
 private fun ProgressTrack(fraction: Float, active: Boolean, reduced: Boolean) {
+    val colors = RailTheme.colors
     val progress by animateFloatAsState(fraction, tween(if (reduced) 0 else 850), label = "Leg progress")
     Canvas(Modifier.fillMaxWidth().height(22.dp)) {
         val margin = 10.dp.toPx()
         val left = Offset(margin, center.y)
         val right = Offset(size.width - margin, center.y)
         val point = Offset(margin + (size.width - margin * 2) * progress, center.y)
-        drawLine(Color(0xFF52727F), left, right, 3.dp.toPx(), StrokeCap.Round)
-        if (active) drawLine(JourneyMint, left, point, 3.dp.toPx(), StrokeCap.Round)
-        drawCircle(Pale, 4.dp.toPx(), left)
-        drawCircle(Pale, 4.dp.toPx(), right)
+        drawLine(colors.inkBorder, left, right, 3.dp.toPx(), StrokeCap.Round)
+        if (active) drawLine(colors.onBg, left, point, 3.dp.toPx(), StrokeCap.Round)
+        drawCircle(colors.muted, 4.dp.toPx(), left)
+        drawCircle(colors.muted, 4.dp.toPx(), right)
         if (active) {
-            drawCircle(JourneyMint.copy(.24f), 10.dp.toPx(), point)
-            drawCircle(JourneyMint, 5.dp.toPx(), point)
+            drawCircle(colors.onBg.copy(.24f), 10.dp.toPx(), point)
+            drawCircle(colors.onBg, 5.dp.toPx(), point)
         }
     }
 }
@@ -237,7 +247,7 @@ private fun StationLine(
     stop: RouteStop, times: String?, label: String?, platform: String?, highlight: Boolean, first: Boolean, last: Boolean,
 ) {
     val colors = RailTheme.colors
-    val accent = if (colors.isDark) JourneyMint else colors.green
+    val accent = colors.onBg
     Row(Modifier.fillMaxWidth().background(if (highlight) accent.copy(.08f) else Color.Transparent)
         .height(IntrinsicSize.Min).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.fillMaxHeight().width(24.dp)) {
@@ -279,7 +289,7 @@ private fun JourneyScene(selected: FollowJourney, location: TrainLocation, reduc
         val bytes = model
         when {
             failed -> Text("3D preview unavailable", color = Color.White)
-            bytes == null -> CircularProgressIndicator(color = JourneyMint)
+            bytes == null -> CircularProgressIndicator(color = JourneyPaper)
             else -> {
                 TrainScene(bytes, path, location.km ?: path.firstKm, location.motion, recenter, reduced, visible,
                     modifier = Modifier.fillMaxSize(), stations = selected.route.stops)

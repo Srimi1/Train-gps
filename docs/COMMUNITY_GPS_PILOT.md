@@ -4,7 +4,7 @@ Use the [RailTrace GPS Pilot Supabase project](https://supabase.com/dashboard/pr
 
 The simulator run used train 15126, Patna Jn to Banaras, with catalog `2026.12.4`. Simulated positions are labeled **Simulated live · GPS**. The label for actual passenger readings is **Live · Passenger GPS**.
 
-Install [RailTrace Pilot v2.4.0](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.0/RailTrace-Pilot-v2.4.0.apk) on Android 8.0 or newer. It installs alongside RailTrace as a separate app. Use **RailTrace Pilot** for both riding and viewing. The viewer can follow a train with location permission off.
+Install [RailTrace Pilot v2.4.1](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.1/RailTrace-Pilot-v2.4.1.apk) on Android 8.0 or newer. It installs alongside RailTrace as a separate app. Use **RailTrace Pilot** for both riding and viewing. The viewer can follow a train with location permission off.
 
 ## Set up a physical ride
 

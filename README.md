@@ -4,13 +4,13 @@
 
 **Offline-first Indian Railways tracking with an interactive rail map, 360° train views, and Community GPS for invited pilot journeys.**
 
-[![Pilot v2.4.0](https://img.shields.io/badge/Pilot-v2.4.0-111419?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.4.0)
-[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-0E7C52?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.0/RailTrace-Pilot-v2.4.0.apk)
-[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B_(API_26–36)-090B0E?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
-[![Kotlin 2.3.21](https://img.shields.io/badge/Kotlin-2.3.21-1C212B?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
-[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-262C36?style=for-the-badge&logo=jetpackcompose&logoColor=white)](DESIGN.md)
-[![100% Offline](https://img.shields.io/badge/Offline-GPS_%2B_1.67M_Towers-F5F6F8?style=for-the-badge&logoColor=090B0E)](#how-it-works)
-[![Supabase](https://img.shields.io/badge/Backend-Supabase_(Optional)-171B22?style=for-the-badge&logo=supabase&logoColor=34D399)](#supabase-backend-optional)
+[![Pilot v2.4.1](https://img.shields.io/badge/Pilot-v2.4.1-191919?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.4.1)
+[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.1/RailTrace-Pilot-v2.4.1.apk)
+[![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B_(API_26–36)-101010?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
+[![Kotlin 2.3.21](https://img.shields.io/badge/Kotlin-2.3.21-252525?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
+[![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-333333?style=for-the-badge&logo=jetpackcompose&logoColor=white)](DESIGN.md)
+[![100% Offline](https://img.shields.io/badge/Offline-GPS_%2B_1.67M_Towers-F5F6F8?style=for-the-badge&logoColor=101010)](#how-it-works)
+[![Supabase](https://img.shields.io/badge/Backend-Supabase_(Optional)-202020?style=for-the-badge&logo=supabase&logoColor=FFFFFF)](#supabase-backend-optional)
 [![License](https://img.shields.io/badge/License-Apache_2.0-475569?style=for-the-badge)](LICENSE)
 
 <br />
@@ -27,12 +27,12 @@
 
 </div>
 
-**RailTrace Pilot v2.4.0** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.0/RailTrace-Pilot-v2.4.0.apk) alongside RailTrace on Android 8.0 or newer. Enter a train number in **Map** to see just that journey. Switch between **Map**, **Stations** and **3D view**. The route and timetable estimates work offline. The private pilot feed needs internet access and a journey invite or viewer code.
+**RailTrace Pilot v2.4.1** is the [latest GitHub release](https://github.com/Srimi1/Train-gps/releases/latest). Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.4.1/RailTrace-Pilot-v2.4.1.apk) alongside RailTrace on Android 8.0 or newer. Enter a train number in **Map** to see just that journey. Switch between **Map**, **Stations** and **3D view**. The route and timetable estimates work offline. The private pilot feed needs internet access and a journey invite or viewer code.
 
 <p align="center">
-  <img width="23%" alt="Choose ticket PDF or text" src="docs/pilot-2.4/ticket.png">
-  <img width="23%" alt="A single estimated train at Nangi with Akra next" src="docs/pilot-2.4/route.png">
-  <img width="23%" alt="Patna to Banaras stops and passing stations" src="docs/pilot-2.4/stations.png">
+  <img width="23%" alt="Search by train number or ticket" src="docs/pilot-2.4/search.png">
+  <img width="23%" alt="Selected train and scheduled stops" src="docs/pilot-2.4/route.png">
+  <img width="23%" alt="Interactive monochrome train" src="docs/pilot-2.4/train.png">
   <img width="23%" alt="Confirm the one-minute destination alarm for Banaras" src="docs/pilot-2.4/alarm.png">
 </p>
 
@@ -42,7 +42,7 @@
 
 RailTrace tracks your onboard train journey across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a bundled offline timetable and cell-tower SQLite database (**9,285+ trains · 9,621 stations · 183,443 halting stops (627,787 route nodes) · 1,679,298 cell towers**, catalog **`2026.12.4`**).
 
-Built as a stark **Black & White Monochrome 2D Architectural Instrument** anchored on 100% offline 2D vector cartography — with **zero internet required, zero mandatory login, zero ads, zero analytics, and zero `READ_PHONE_STATE` permission**.
+Train search, route geometry, the 3D train and ticket reading work locally. Internet access is required for remote Community GPS.
 
 > Onboard GPS, cell and timetable tracking work on-device. Community GPS uses a private online feed. Official railway positions require an authorized source. The app labels cell and timetable estimates. Bundled catalog `2026.12.4` includes Vande Bharat, Amrit Bharat, and Namo Bharat operating days, plus verified timetable updates for `15126` (Patna–Banaras) and `12791` (Secunderabad–Danapur) and the `BNRS`/`DDU`/`PRYJ`/`PRRB` station aliases. See [tracking limitations](docs/TRACKING_LIMITATIONS.md), [timetable data](docs/timetable-overlay.md), and [security](SECURITY.md).
 
@@ -69,7 +69,7 @@ The demo below shows the standard v2.1.0 app.
 
 ## Screenshots
 
-Designed from scratch around our **100% Offline 2D Vector Map** aesthetic ([`DESIGN.md`](DESIGN.md)) — matte **Obsidian** monochrome dark default (`#090B0E`), razor-sharp `1dp` hairline borders, pure wireframe 2D vector art, tabular monospace numerals (`tnum`), and a stark **White Monochrome** daylight mode (`#F7F7F5`) for sunny train windows.
+The gallery below shows the earlier standard release. See the [design guide](DESIGN.md) for the current pilot’s route, typography and monochrome themes.
 
 <table>
   <tr>
@@ -193,10 +193,10 @@ flowchart TD
    - Fresh GPS always takes precedence over cell estimates; when neither is fresh, the UI explicitly labels `TIMETABLE ONLY` or `SIGNAL STALE`.
 3. **Rolling Median Delay & Station Wake-Up Alarms (`WakeUpAlarmEvaluator`)**
    - Schedules are anchored to local midnight in `Asia/Kolkata` and adjusted by the rolling median delay across recent station crossings.
-   - Tap any upcoming scheduled stop on the Live Timeline or 2D Vector Map to arm a best-effort **Wake-Up Alarm** (`5 / 10 / 20 km` before arrival and/or `10 / 15 / 30 min` before ETA).
-4. **100% Offline 2D Vector Cartography & Wireframe Motion (`OfflineRouteMapCanvas.kt`, `IndiaVectorNetworkMap.kt`, `MonochromeTrainSchematic.kt`)**
+   - Tap any upcoming scheduled stop on the Live Timeline or 2D Vector Map to arm a best-effort **Wake-Up Alarm** (`5 / 10 / 20 km` before arrival and/or `1 / 10 / 15 / 30 min` before ETA).
+4. **100% Offline 2D Vector Cartography & Wireframe Motion (`OfflineRouteMapCanvas.kt`, `EarthMap.kt`, `MonochromeTrainSchematic.kt`)**
    - Built entirely on native Jetpack Compose `Canvas` — zero WebViews, zero Google Maps / Mapbox SDKs, and zero network tile requests.
-   - Both the Home India network map and Live Ride route map draw real 2D vector India coastlines, subtle ridge contours, hairline coordinate grids, dynamic kilometer scale bars, North compass needles, collision-avoided station capsules, and precision monochrome radar reticles.
+   - The pilot shows one journey with a solid line for the completed section and a dashed line ahead. More station markers appear as you zoom in. The onboard map has an India backdrop and scale bar.
 
 ---
 
@@ -204,7 +204,7 @@ flowchart TD
 
 | Category | Capabilities |
 | --- | --- |
-| **Monochrome 2D Design** | 4 original themes in Settings (**Obsidian** dark default, **White** daylight, **OLED** pure black, **System**), flat `1dp` hairlines, tabular numerals (`tnum`), reduced-motion compliant monochrome Lottie & CAD wireframe art |
+| **Monochrome design** | 4 original themes in Settings (**Obsidian** dark default, **White** daylight, **OLED** pure black, **System**), flat `1dp` hairlines, tabular numerals (`tnum`), reduced-motion compliant monochrome Lottie & CAD wireframe art |
 | **Live Ride (`Timeline` · `2D Vector Map`)** | Explicit status header (`GPS FIX` / `ESTIMATED` / `SIGNAL STALE` / `TIMETABLE ONLY`), 60fps wireframe locomotive halted when speed `< 2 km/h`, proportional live train marker, collapsible passed stops, offline 2D vector polyline with India backdrop, scale bar, compass & GPS accuracy ring |
 | **Discovery & Timetable (`2026.12.4`)** | Instant **Train Search** across **9,285 passenger trains** (including Vande Bharat, Amrit Bharat & Namo Bharat) + indexed **Station-to-Station** (`From → To`) search with 7-day IST travel-date `run_days` checks, `M T W T F S S` weekday chips, `BNRS`/`DDU`/`PRYJ`/`PRRB` station alias resolution, passing-node filtering, persisted Favorites, Recent Searches, `Day N` stop timelines, **1-tap Nearest Station (GPS)**, and empty-state OTA pack checks |
 | **Reliability & History** | Foreground notification with live progress bar + deep-link tap + `"Reached <next>"` action, first-run onboarding + OEM battery shortcut, full **Ride History** with station-by-station crossing logs & `"Track Again"` |
@@ -311,7 +311,7 @@ Train-gps/
 │       │   └── ui/
 │       │       ├── theme/              Color (Obsidian/White/OLED), Typography (tnum), RailTraceTheme
 │       │       ├── navigation/         AppScreen, AppRoot (transitions & notification deep-link)
-│       │       ├── components/         IndiaVectorGeo, IndiaVectorNetworkMap, OfflineRouteMapCanvas,
+│       │       ├── components/         IndiaVectorGeo, OfflineRouteMapCanvas,
 │       │       │                       MonochromeTrainSchematic, RailInstrumentChrome, OnboardingSheet,
 │       │       │                       RailComponents, RailMotion
 │       │       └── screens/            Home, Search, TrainDetail, LiveRide, RideHistory, Settings, Debug

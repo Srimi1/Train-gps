@@ -298,7 +298,7 @@ fun LiveRideScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         if (alarm.triggered) {
-                            "Wake-up alarm triggered: approaching ${alarm.stationName} (${alarm.stationCode})"
+                            "Station alert · Check for ${alarm.stationName} (${alarm.stationCode})"
                         } else {
                             if (alarm.leadKm == 0.0 && alarm.leadMin == 1)
                                 "Alarm on · 1 min before ${alarm.stationName} (${alarm.stationCode}) · Estimated"
@@ -955,7 +955,7 @@ private fun LiveTimelineStopRow(
                     Icon(
                         Icons.Rounded.Check,
                         contentDescription = null,
-                        tint = if (colors.isDark) Color(0xFF032012) else Color.White,
+                        tint = colors.onAmber,
                         modifier = Modifier.size(11.dp),
                     )
                 }

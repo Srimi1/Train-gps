@@ -133,19 +133,21 @@ private class RailModelView(
             viewer = view
             view.renderer.clearOptions = view.renderer.clearOptions.apply {
                 clear = true
-                clearColor = doubleArrayOf(.025, .052, .075, 1.0)
+                clearColor = doubleArrayOf(.018, .018, .018, 1.0)
             }
-            sky = Skybox.Builder().color(.025f, .052f, .075f, 1f).build(view.engine)
+            sky = Skybox.Builder().color(.018f, .018f, .018f, 1f).build(view.engine)
             view.scene.skybox = sky
-            ambient = IndirectLight.Builder().irradiance(1, floatArrayOf(.36f, .45f, .60f))
+            ambient = IndirectLight.Builder().irradiance(1, floatArrayOf(.47f, .47f, .47f))
                 .intensity(21_000f).build(view.engine)
             view.scene.indirectLight = ambient
             val lights = view.engine.lightManager
-            lights.setDirection(lights.getInstance(view.light), -.55f, -1f, .47f)
-            lights.setIntensity(lights.getInstance(view.light), 86_000f)
+            val keyLight = lights.getInstance(view.light)
+            lights.setColor(keyLight, 1f, 1f, 1f)
+            lights.setDirection(keyLight, -.55f, -1f, .47f)
+            lights.setIntensity(keyLight, 86_000f)
             fillLight = EntityManager.get().create()
             LightManager.Builder(LightManager.Type.DIRECTIONAL)
-                .color(.54f, .72f, 1f).intensity(26_000f).direction(.15f, -.45f, -.86f)
+                .color(1f, 1f, 1f).intensity(20_000f).direction(.15f, -.45f, -.86f)
                 .build(view.engine, fillLight)
             view.scene.addEntity(fillLight)
             view.loadModelGlb(ByteBuffer.wrap(model))
@@ -196,10 +198,16 @@ private class RailModelView(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaler.onTouchEvent(event)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_UP -> {
+            MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 lastX = event.x
                 lastY = event.y
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // Continue orbiting from the remaining finger after a pinch.
+                val remaining = if (event.actionIndex == 0) 1 else 0
+                lastX = event.getX(remaining)
+                lastY = event.getY(remaining)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!scaler.isInProgress && event.pointerCount == 1) {
@@ -249,12 +257,15 @@ private class RailModelView(
         val cameraZ = sin(orbit) * cos(pitch) * distance
         val cameraY = sin(pitch) * distance + .72
         view.camera.lookAt(cameraX, cameraY, cameraZ, -2.15, .48, 0.0, 0.0, 1.0, 0.0)
-        if (view.render(frameTimeNanos) && view.progress >= 1f && warmFrames > 0) {
+        // Filament may skip a frame while the GPU catches up. Retry the final camera
+        // position even if the train is stopped and there are no more touch events.
+        val rendered = view.render(frameTimeNanos)
+        if (rendered && view.progress >= 1f && warmFrames > 0) {
             warmFrames--
             if (warmFrames == 0) onReady()
         }
         val traveling = !reduced && abs(targetKm - displayedKm) >= .0004
-        if (traveling || warmFrames > 0) scheduleFrame() else lastFrame = 0L
+        if (traveling || warmFrames > 0 || (!rendered && isAvailable)) scheduleFrame() else lastFrame = 0L
     }
 
     private fun updateTrack(view: ModelViewer, km: Double) {

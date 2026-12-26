@@ -341,7 +341,7 @@ object TrackingController {
             val near = snap.lastStationIdx < alarm.stopIdx && !snap.arrived
             val body = buildString {
                 append("Train ${ride.trainNo} · ${alarm.stationName} (${alarm.stationCode})")
-                if (remKm != null && remKm > 0.2) append(" · ${"%.1f".format(Locale.US, remKm)} km away")
+                if (!snap.estimated && remKm != null && remKm > 0.2) append(" · ${"%.1f".format(Locale.US, remKm)} km away")
                 etaMs?.let { append(" · Estimated arrival ${RideText.etaClock(it)}") }
             }
             val notif = NotificationCompat.Builder(app, ALARM_CHANNEL_ID)

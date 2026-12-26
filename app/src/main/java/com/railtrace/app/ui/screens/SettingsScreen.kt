@@ -50,7 +50,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.railtrace.app.BuildConfig
@@ -67,6 +68,7 @@ import com.railtrace.app.ui.theme.RailTheme
 import com.railtrace.app.ui.theme.tabular
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     vm: AppViewModel,
@@ -118,7 +120,7 @@ fun SettingsScreen(
                     Text("Appearance", style = MaterialTheme.typography.titleMedium, color = colors.onBg)
                 }
                 Spacer(Modifier.height(10.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -127,13 +129,10 @@ fun SettingsScreen(
                         FilterChip(
                             selected = selected,
                             onClick = { vm.setThemeMode(mode) },
-                            modifier = Modifier.weight(1f),
                             label = {
                                 Text(
                                     mode.label,
                                     style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -182,15 +181,15 @@ fun SettingsScreen(
                 Spacer(Modifier.height(10.dp))
                 Text("Default wake-up alarm distance lead", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5, 10, 20).forEach { kmOpt ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 5, 10, 20).forEach { kmOpt ->
                         FilterChip(
                             selected = alarmKm == kmOpt,
                             onClick = {
                                 alarmKm = kmOpt
                                 Settings(ctx).defaultAlarmLeadKm = kmOpt
                             },
-                            label = { Text("$kmOpt km") },
+                            label = { Text(if (kmOpt == 0) "Off" else "$kmOpt km") },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = colors.amber,
                                 selectedLabelColor = colors.onAmber,
@@ -201,11 +200,15 @@ fun SettingsScreen(
                 Spacer(Modifier.height(6.dp))
                 Text("Default wake-up alarm time lead", style = MaterialTheme.typography.labelMedium, color = colors.muted)
                 Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(10, 15, 30).forEach { minOpt ->
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 10, 15, 30).forEach { minOpt ->
                         FilterChip(
                             selected = alarmMin == minOpt,
                             onClick = {
+                                if (minOpt == 1) {
+                                    alarmKm = 0
+                                    Settings(ctx).defaultAlarmLeadKm = 0
+                                }
                                 alarmMin = minOpt
                                 Settings(ctx).defaultAlarmLeadMin = minOpt
                             },
