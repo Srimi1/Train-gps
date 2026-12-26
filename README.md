@@ -1,16 +1,11 @@
 <div align="center">
 
-<img src="docs/media/banner-hero.jpg" alt="RailTrace v2.1.0 — Monochrome 2D Offline Vector Indian Railways Live Train Tracker" width="100%" />
-
-<br />
-<br />
-
 # RailTrace
 
-**Offline-first 2D vector onboard train tracking for Indian Railways — with clearly labeled GPS, cell, and timetable estimates.**
+**Offline-first Indian Railways tracking with an interactive rail map, 360° train views, and Community GPS for invited pilot journeys.**
 
-[![Release v2.1.0](https://img.shields.io/badge/Release-v2.1.0-111419?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/v2.1.0)
-[![Download APK](https://img.shields.io/badge/Download-app--release.apk_(33.1_MB)-0E7C52?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/v2.1.0/app-release.apk)
+[![Pilot v2.3.0](https://img.shields.io/badge/Pilot-v2.3.0-111419?style=for-the-badge&logo=github&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.3.0)
+[![Download Pilot APK](https://img.shields.io/badge/Download-Pilot_APK-0E7C52?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B_(API_26–36)-090B0E?style=for-the-badge&logo=android&logoColor=white)](app/build.gradle.kts)
 [![Kotlin 2.3.21](https://img.shields.io/badge/Kotlin-2.3.21-1C212B?style=for-the-badge&logo=kotlin&logoColor=white)](app/build.gradle.kts)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack_Compose-Material_3-262C36?style=for-the-badge&logo=jetpackcompose&logoColor=white)](DESIGN.md)
@@ -20,7 +15,9 @@
 
 <br />
 
-[Download v2.1.0 APK](https://github.com/Srimi1/Train-gps/releases/download/v2.1.0/app-release.apk) ·
+[Pilot field guide](docs/COMMUNITY_GPS_PILOT.md) ·
+[Release audit](docs/PILOT_RELEASE_AUDIT.md) ·
+[Standard release v2.1.0](#standard-release-v210) ·
 [Live Demo & Video](#live-demo--walkthrough) ·
 [Screenshots](#screenshots) ·
 [How It Works](#how-it-works) ·
@@ -30,17 +27,21 @@
 
 </div>
 
+**RailTrace Pilot v2.3.0** is the current build. Install the signed [Android pilot APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk) alongside RailTrace on Android 8.0 or newer. The India map and timetable estimates are available offline. The private pilot feed needs internet access and a journey invite or viewer code. GitHub lists this build as a [pre-release](https://github.com/Srimi1/Train-gps/releases/tag/pilot-v2.3.0).
+
 ---
 
 RailTrace tracks your onboard train journey across India using your phone's **GPS receiver** and **serving cellular towers**, matched locally against a bundled offline timetable and cell-tower SQLite database (**9,285+ trains · 9,621 stations · 183,443 halting stops (627,787 route nodes) · 1,679,298 cell towers**, catalog **`2026.12.4`**).
 
 Built as a stark **Black & White Monochrome 2D Architectural Instrument** anchored on 100% offline 2D vector cartography — with **zero internet required, zero mandatory login, zero ads, zero analytics, and zero `READ_PHONE_STATE` permission**.
 
-> **Honesty & Accuracy Note**: RailTrace runs strictly on-device and does **not** connect to NTES or a live railway control-room feed. When GPS is unavailable, cell or timetable estimates are explicitly labeled. Bundled catalog `2026.12.4` includes current Vande Bharat, Amrit Bharat, and Namo Bharat services with 7-day `run_days` operating masks, plus verified `15126` (Patna–Banaras), `12791` (Secunderabad–Danapur), and `BNRS`/`DDU`/`PRYJ`/`PRRB` station aliases. See [`docs/TRACKING_LIMITATIONS.md`](docs/TRACKING_LIMITATIONS.md), [`docs/timetable-overlay.md`](docs/timetable-overlay.md), and [`SECURITY.md`](SECURITY.md).
+> Onboard GPS, cell and timetable tracking work on-device. Community GPS uses a private online feed. Official railway positions require an authorized source. The app labels cell and timetable estimates. Bundled catalog `2026.12.4` includes Vande Bharat, Amrit Bharat, and Namo Bharat operating days, plus verified timetable updates for `15126` (Patna–Banaras) and `12791` (Secunderabad–Danapur) and the `BNRS`/`DDU`/`PRYJ`/`PRRB` station aliases. See [tracking limitations](docs/TRACKING_LIMITATIONS.md), [timetable data](docs/timetable-overlay.md), and [security](SECURITY.md).
 
 ---
 
 ## Live Demo & Walkthrough
+
+The demo below shows the standard v2.1.0 app.
 
 <div align="center">
 
@@ -99,9 +100,7 @@ The Android Map tab includes an interactive Earth, dated Indian Railways journey
 
 [Live rail map and pilot setup](docs/LIVE_RAIL_MAP.md)
 
-The signed [RailTrace Pilot v2.3.0 APK](https://github.com/Srimi1/Train-gps/releases/download/pilot-v2.3.0/RailTrace-Pilot-v2.3.0.apk) installs alongside the standard app and connects to the invite-only Community GPS pilot. See the [field guide](docs/COMMUNITY_GPS_PILOT.md) and [release audit](docs/PILOT_RELEASE_AUDIT.md).
-
-## Download & Install (v2.1.0)
+## Standard release v2.1.0
 
 Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.1.0`](https://github.com/Srimi1/Train-gps/releases/tag/v2.1.0)**:
 
