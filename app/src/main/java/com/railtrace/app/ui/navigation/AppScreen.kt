@@ -1,6 +1,8 @@
 package com.railtrace.app.ui.navigation
 
 sealed interface AppScreen {
+    data object Map : AppScreen
+    data class MapTrip(val trainNo: String) : AppScreen
     data object Home : AppScreen
     data object Search : AppScreen
     data object History : AppScreen

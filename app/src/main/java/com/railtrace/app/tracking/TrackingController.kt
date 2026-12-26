@@ -56,6 +56,7 @@ data class ActiveRide(
     val boardStopIdx: Int,
     val startedAt: Long,
     val route: TrainRoute,
+    val catalogVersion: String = "",
 )
 
 private data class GpsFix(val lat: Double, val lng: Double, val acc: Double, val ts: Long)
@@ -171,7 +172,10 @@ object TrackingController {
             lastUploadAttempt = 0L
             _wakeUpAlarm.value = null
             synchronized(sampleTimes) { sampleTimes.clear() }
-            val ride = ActiveRide(rideId, trainNo, summary.name, board, startedAt, route)
+            val catalog = withContext(Dispatchers.IO) {
+                runCatching { RailRepository(ctx).meta()["db_version"].orEmpty() }.getOrDefault("")
+            }
+            val ride = ActiveRide(rideId, trainNo, summary.name, board, startedAt, route, catalog)
             _active.value = ride
             _snapshot.value = withContext(engineDispatcher) { eng.snapshot(startedAt) }
             starting = false
@@ -189,7 +193,13 @@ object TrackingController {
         }
     }
 
+    fun startCommunitySharing(date: java.time.LocalDate, code: String): Boolean =
+        _active.value?.let { CommunitySharing.start(it, date, code) } ?: false
+
+    fun stopCommunitySharing() = CommunitySharing.stop(scope)
+
     fun stopRide(reason: String = "user", stopService: Boolean = true) {
+        stopCommunitySharing()
         starting = false
         tickerJob?.cancel()
         tickerJob = null
@@ -369,11 +379,18 @@ object TrackingController {
             if (prior == null || ts > prior.ts) lastGpsFix = GpsFix(lat, lng, acc.toDouble(), ts)
         }
         scope.launch {
-            withContext(engineDispatcher) {
-                if (gen != generation || System.currentTimeMillis() - ts !in 0L..45_000L) return@withContext
-                val eng = engine ?: return@withContext
+            val accepted = withContext(engineDispatcher) {
+                if (gen != generation || System.currentTimeMillis() - ts !in 0L..45_000L) return@withContext null
+                val eng = engine ?: return@withContext null
                 eng.onGps(ts, lat, lng, acc, speedMs)
                 publish(eng, gen)
+                _snapshot.value
+            }
+            val ride = _active.value
+            if (gen == generation && !mock && ride != null && accepted != null &&
+                location.provider == android.location.LocationManager.GPS_PROVIDER) {
+                if (accepted.arrived) CommunitySharing.stop(scope)
+                else CommunitySharing.sample(scope, ride, accepted, lat, lng, ts)
             }
         }
     }

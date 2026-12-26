@@ -80,6 +80,7 @@ fun TrainDetailScreen(
     trainNo: String,
     initialBoardCode: String?,
     onBack: () -> Unit,
+    onOpenMap: () -> Unit,
     onStartRide: (String, Int) -> Unit,
     activeTrainNo: String?,
     onOpenLive: () -> Unit,
@@ -326,6 +327,9 @@ fun TrainDetailScreen(
                             )
                         }
                         Spacer(Modifier.height(10.dp))
+                        OutlinedButton(onClick = onOpenMap, modifier = Modifier.fillMaxWidth()) {
+                            Text("Follow on map")
+                        }
                         Button(
                             onClick = { onStartRide(trainNo, sel) },
                             modifier = Modifier

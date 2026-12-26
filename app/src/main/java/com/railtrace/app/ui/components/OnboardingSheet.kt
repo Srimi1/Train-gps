@@ -137,7 +137,7 @@ fun OnboardingSheet(
                         color = colors.onBg,
                     )
                     Text(
-                        "100% offline Indian Railways live tracking",
+                        "Indian Railways map and onboard tracking",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.muted,
                     )
@@ -151,7 +151,7 @@ fun OnboardingSheet(
                 icon = Icons.Rounded.OfflinePin,
                 tint = colors.amber,
                 title = "Works with zero internet",
-                body = "5,208 trains, 8,990 stations, and 1.67M cell towers live right inside the app. No account, no ads, no analytics.",
+                body = "Search Indian Railways timetables and see Estimated movement offline. Live map updates need a verified source.",
             )
             OnboardingFeatureRow(
                 icon = Icons.Rounded.CellTower,

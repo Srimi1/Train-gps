@@ -337,6 +337,12 @@ fun LiveRideScreen(
                             Spacer(Modifier.height(12.dp))
                         }
 
+                        if (com.railtrace.app.tracking.CommunitySharing.available) {
+                            item(key = "community-gps") {
+                                CommunitySharingPanel(ride)
+                                Spacer(Modifier.height(12.dp))
+                            }
+                        }
                         if (numPassed > 2) {
                             item(key = "collapse-passed") {
                                 Surface(

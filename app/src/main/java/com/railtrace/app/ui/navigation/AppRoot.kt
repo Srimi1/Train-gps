@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -48,6 +49,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.railtrace.app.tracking.TrackingController
 import com.railtrace.app.ui.AppViewModel
+import com.railtrace.app.ui.map.RailMapScreen
 import com.railtrace.app.ui.components.OnboardingSheet
 import com.railtrace.app.ui.components.rememberReducedMotion
 import com.railtrace.app.ui.screens.DebugScreen
@@ -70,8 +72,8 @@ fun AppRoot(
     val haptic = LocalHapticFeedback.current
     val colors = RailTheme.colors
     val reducedMotion = rememberReducedMotion()
-    val stack = remember { mutableStateListOf<AppScreen>(AppScreen.Home) }
-    val current = stack.lastOrNull() ?: AppScreen.Home
+    val stack = remember { mutableStateListOf<AppScreen>(AppScreen.Map) }
+    val current = stack.lastOrNull() ?: AppScreen.Map
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val showOnboarding by vm.showOnboarding.collectAsStateWithLifecycle()
@@ -164,10 +166,7 @@ fun AppRoot(
         }
     }
 
-    val tabScreen = current == AppScreen.Home ||
-        current == AppScreen.Search ||
-        current == AppScreen.History ||
-        current == AppScreen.Settings
+    val tabScreen = isTopLevel(current)
 
     Scaffold(
         containerColor = colors.bg,
@@ -201,6 +200,8 @@ fun AppRoot(
                 label = "screenTransition",
             ) { screen ->
                 when (screen) {
+                    AppScreen.Map -> RailMapScreen()
+                    is AppScreen.MapTrip -> RailMapScreen(initialTrain = screen.trainNo, onBack = pop)
                     AppScreen.Home -> HomeScreen(
                         vm = vm,
                         onFindTrain = { query ->
@@ -245,6 +246,7 @@ fun AppRoot(
                         initialBoardCode = screen.initialBoardCode,
                         onBack = pop,
                         onStartRide = requestStart,
+                        onOpenMap = { push(AppScreen.MapTrip(screen.trainNo)) },
                         activeTrainNo = active?.trainNo,
                         onOpenLive = { push(AppScreen.Live) },
                         showMsg = showMsg,
@@ -279,7 +281,7 @@ fun AppRoot(
 }
 
 private fun isTopLevel(screen: AppScreen): Boolean =
-    screen == AppScreen.Home ||
+    screen == AppScreen.Map || screen == AppScreen.Home ||
         screen == AppScreen.Search ||
         screen == AppScreen.History ||
         screen == AppScreen.Settings
@@ -290,6 +292,7 @@ private fun AppBottomBar(current: AppScreen, onSelect: (AppScreen) -> Unit) {
     androidx.compose.foundation.layout.Column {
         androidx.compose.material3.HorizontalDivider(color = colors.outline, thickness = 1.dp)
         NavigationBar(containerColor = colors.surface1, tonalElevation = 0.dp) {
+            AppTab("Map", Icons.Rounded.Map, current == AppScreen.Map) { onSelect(AppScreen.Map) }
             AppTab("Home", Icons.Rounded.Home, current == AppScreen.Home) { onSelect(AppScreen.Home) }
             AppTab("Search", Icons.Rounded.Search, current == AppScreen.Search) { onSelect(AppScreen.Search) }
             AppTab("History", Icons.Rounded.History, current == AppScreen.History) { onSelect(AppScreen.History) }

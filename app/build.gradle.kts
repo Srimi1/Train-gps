@@ -19,6 +19,11 @@ val supabaseAnonKey: String =
     (project.findProperty("railtrace.supabaseAnonKey") as String?)
         ?: defaultSupabaseAnonKey
 
+val communityUrl = providers.gradleProperty("railtrace.communityUrl").orElse("").get()
+val communityKey = providers.gradleProperty("railtrace.communityKey").orElse("").get()
+require(communityKey.all { it.isLetterOrDigit() || it in "._-" })
+require(communityUrl.none { it == '"' || it == '\\' || it.isISOControl() })
+
 // Optional release signing: drop a keystore.properties in the repo root with
 // storeFile, storePassword, keyAlias, keyPassword. Without it,
 // assembleRelease produces an unsigned APK. Never silently sign a release with a debug key.
@@ -35,10 +40,12 @@ android {
         applicationId = "com.railtrace.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "2.2.0"
+        versionCode = 5
+        versionName = "2.3.0"
         buildConfigField("String", "DEFAULT_BACKEND_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "DEFAULT_SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("String", "COMMUNITY_URL", "\"$communityUrl\"")
+        buildConfigField("String", "COMMUNITY_KEY", "\"$communityKey\"")
     }
 
     signingConfigs {
@@ -101,6 +108,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     implementation("com.airbnb.android:lottie-compose:6.7.1")
+
+    implementation("com.google.android.filament:filament-utils-android:1.74.0")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

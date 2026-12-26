@@ -2,6 +2,9 @@ package com.railtrace.app.sync
 
 import com.railtrace.app.BuildConfig
 import com.railtrace.app.data.SurveySample
+import com.railtrace.app.journey.PositionSource
+import com.railtrace.app.journey.PublicPosition
+import com.railtrace.app.journey.TrainMotion
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -19,8 +22,70 @@ class BackendClient(
     private val anonKey: String = BuildConfig.DEFAULT_SUPABASE_ANON_KEY,
 ) {
     private val base = TransportPolicy.normalizeBackend(baseUrl, BuildConfig.DEBUG).orEmpty()
-    private val credential = if (base == TransportPolicy.normalizeBackend(BuildConfig.DEFAULT_BACKEND_URL, BuildConfig.DEBUG))
-        anonKey else ""
+    private val credential = when {
+        base.isEmpty() -> ""
+        base == TransportPolicy.normalizeBackend(BuildConfig.COMMUNITY_URL, BuildConfig.DEBUG) ->
+            BuildConfig.COMMUNITY_KEY.ifEmpty {
+                if (base == BuildConfig.DEFAULT_BACKEND_URL) anonKey else ""
+            }
+        base == TransportPolicy.normalizeBackend(BuildConfig.DEFAULT_BACKEND_URL, BuildConfig.DEBUG) -> anonKey
+        else -> ""
+    }
+
+    data class CommunitySample(val atMs: Long, val km: Double, val accuracyM: Double)
+    data class CommunityFeed(val status: String, val positions: List<PublicPosition>)
+
+    fun communityPositions(catalog: String): CommunityFeed {
+        if (!TransportPolicy.validVersion(catalog) || base.isBlank()) return CommunityFeed("disabled", emptyList())
+        return try {
+            val (code, text) = request("GET", "/v1/community/positions?catalog=$catalog", null, 8_000)
+            if (code !in 200..299) return CommunityFeed(if (code == 429) "limit" else "unavailable", emptyList())
+            val response = JSONObject(text)
+            val positions = response.optJSONArray("positions") ?: JSONArray()
+            CommunityFeed(response.optString("status"), (0 until minOf(positions.length(), 1000)).mapNotNull { i ->
+                val row = positions.optJSONObject(i) ?: return@mapNotNull null
+                val source = PositionSource.entries.find { it.name == row.optString("source") }
+                    ?.takeIf { it != PositionSource.ESTIMATED } ?: return@mapNotNull null
+                val motion = TrainMotion.entries.find { it.name == row.optString("motion") } ?: return@mapNotNull null
+                if (row.optString("catalog") != catalog ||
+                    (source == PositionSource.COMMUNITY && motion !in listOf(TrainMotion.MOVING, TrainMotion.STOPPED_UNKNOWN))) {
+                    return@mapNotNull null
+                }
+                val correction = motion == TrainMotion.CANCELLED || motion == TrainMotion.DIVERTED
+                val km = row.optDouble("km").takeIf { it.isFinite() && it >= 0.0 }
+                if (km == null && !correction) return@mapNotNull null
+                PublicPosition(
+                    row.getString("trip"), catalog, km, source, row.getLong("observed_ms"),
+                    row.getLong("expires_ms"), motion, correction,
+                )
+            })
+        } catch (_: Exception) {
+            CommunityFeed("unavailable", emptyList())
+        }
+    }
+
+    fun shareCommunity(
+        code: String, ride: String, trip: String, catalog: String, samples: List<CommunitySample>,
+    ): String = try {
+        val batch = JSONArray()
+        samples.forEach { batch.put(JSONObject().put("ts_ms", it.atMs).put("km", it.km).put("acc", it.accuracyM)) }
+        val body = JSONObject().put("code", code).put("ride", ride).put("trip", trip)
+            .put("catalog", catalog).put("samples", batch).toString().toByteArray(Charsets.UTF_8)
+        val (_, response) = request("POST", "/v1/community/report", body, 8_000)
+        JSONObject(response).optString("status", "unavailable")
+    } catch (_: Exception) {
+        "unavailable"
+    }
+
+    fun stopCommunity(code: String, ride: String) {
+        try {
+            val body = JSONObject().put("code", code).put("ride", ride).toString().toByteArray(Charsets.UTF_8)
+            request("POST", "/v1/community/stop", body, 8_000)
+        } catch (_: Exception) {
+            // The server ages out all remaining samples, including when the network is unavailable.
+        }
+    }
+
 
     data class PackInfo(
         val version: String,

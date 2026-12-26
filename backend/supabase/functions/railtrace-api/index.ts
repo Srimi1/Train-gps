@@ -371,6 +371,50 @@ async function handleUnpublishPack(req: Request, version: string): Promise<Respo
   return json({ ok: true, version, changes: data?.length ?? 0 });
 }
 
+const COMMUNITY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COMMUNITY_TRIP = /^[A-Z]{2}:[A-Z0-9_-]{1,16}:[0-9]{5}:[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+const COMMUNITY_CATALOG = /^[0-9]{4}\.(?:[1-9]|1[0-2])\.[1-9][0-9]{0,7}$/;
+
+async function handleCommunity(req: Request, path: string, url: URL): Promise<Response> {
+  const revoke = path === "/v1/community/stop";
+  if (Deno.env.get("ENABLE_COMMUNITY_GPS") !== "true" && !revoke) {
+    return json({ status: "disabled" }, 503);
+  }
+  const db = getServiceClient();
+  if (path === "/v1/community/positions") {
+    if (req.method !== "GET") return json({ error: "method_not_allowed" }, 405);
+    const catalog = url.searchParams.get("catalog") || "";
+    if (!COMMUNITY_CATALOG.test(catalog)) return json({ status: "invalid" }, 400);
+    const { data, error } = await db.rpc("community_positions", { p_catalog: catalog });
+    if (error || !data) return json({ status: "unavailable" }, 503);
+    return json(data, data.status === "limit" ? 429 : data.status === "ok" ? 200 : 503);
+  }
+  if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
+  const { body, error: bodyError } = await readBoundedJson(req, 2_048);
+  if (bodyError || !body) return bodyError || json({ status: "invalid" }, 400);
+  const { code, ride, trip, catalog, samples } = body;
+  if (typeof code !== "string" || !COMMUNITY_UUID.test(code) ||
+      typeof ride !== "string" || !COMMUNITY_UUID.test(ride)) return json({ status: "invalid" }, 400);
+  if (revoke) {
+    const { error } = await db.rpc("community_revoke", { p_code: code, p_ride: ride });
+    return json({ status: error ? "unavailable" : "ok" }, error ? 503 : 200);
+  }
+  if (typeof trip !== "string" || !COMMUNITY_TRIP.test(trip) ||
+      typeof catalog !== "string" || !COMMUNITY_CATALOG.test(catalog) ||
+      !Array.isArray(samples) || samples.length < 1 || samples.length > 4 ||
+      !samples.every(sample => sample && isInt(sample.ts_ms, 0, Number.MAX_SAFE_INTEGER) &&
+        isNum(sample.km, 0, 10000) && isNum(sample.acc, 1, 60))) {
+    return json({ status: "invalid" }, 400);
+  }
+  const { data, error } = await db.rpc("community_report", {
+    p_code: code, p_ride: ride, p_trip: trip, p_catalog: catalog, p_samples: samples,
+  });
+  if (error || !data) return json({ status: "unavailable" }, 503);
+  const status = data.status;
+  return json(data, status === "ok" ? 200 : status === "not_enrolled" ? 403 :
+    status === "limit" || status === "slow_down" ? 429 : 503);
+}
+
 async function route(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = normalizePath(url.pathname);
@@ -384,6 +428,10 @@ async function route(req: Request): Promise<Response> {
         200,
         method,
       );
+    }
+
+    if (["/v1/community/positions", "/v1/community/report", "/v1/community/stop"].includes(path)) {
+      return await handleCommunity(req, path, url);
     }
 
     if (path === "/v1/samples") {

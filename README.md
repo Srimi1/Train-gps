@@ -93,6 +93,12 @@ Designed from scratch around our **100% Offline 2D Vector Map** aesthetic ([`DES
 
 ---
 
+## Live rail map
+
+The Android Map tab includes an interactive Earth, dated Indian Railways journeys and a 360° train view. Timetable estimates work offline. Community GPS requires a configured pilot endpoint and per-ride consent.
+
+[Live rail map and pilot setup](docs/LIVE_RAIL_MAP.md)
+
 ## Download & Install (v2.1.0)
 
 Grab the ready-to-install release APK directly from **[GitHub Releases → `v2.1.0`](https://github.com/Srimi1/Train-gps/releases/tag/v2.1.0)**:
