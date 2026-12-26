@@ -277,6 +277,7 @@ Train-gps/
 ├── .github/
 │   ├── workflows/android-ci.yml        Automated unit tests, Android Lint & APK CI workflow
 │   ├── workflows/release.yml           Automated GitHub Release builder & APK publisher (v* tags)
+│   ├── workflows/publish-db-pack.yml   Automated OTA rail.db pack release publisher (db-* tags)
 │   ├── ISSUE_TEMPLATE/                 Bug report & feature request templates
 │   └── PULL_REQUEST_TEMPLATE.md        PR verification checklist
 ├── app/
@@ -299,9 +300,9 @@ Train-gps/
 │       │       │                       RailComponents, RailMotion
 │       │       └── screens/            Home, Search, TrainDetail, LiveRide, RideHistory, Settings, Debug
 │       └── test/java/com/railtrace/app/
-│       │   ├── engine/RideEngineTest.kt (19 JVM unit tests)
-│       │   ├── sync/TransportPolicyTest.kt (3 JVM unit tests)
-│       │   └── RailTraceV2Test.kt       (5 JVM unit tests)
+│           ├── engine/RideEngineTest.kt (19 JVM unit tests)
+│           ├── sync/TransportPolicyTest.kt (3 JVM unit tests)
+│           └── RailTraceV2Test.kt       (5 JVM unit tests)
 ├── backend/
 │   ├── supabase/                       Postgres migration + RLS + Storage + railtrace-api Edge Function
 │   └── worker/                         Legacy Cloudflare Worker + D1 (preserved)

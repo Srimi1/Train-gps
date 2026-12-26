@@ -1,0 +1,101 @@
+name: Publish Offline DB Pack
+
+on:
+  push:
+    tags:
+      - "db-*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "DB release tag to publish (e.g. db-2026.12.4)"
+        required: true
+        default: "db-2026.12.4"
+
+permissions:
+  contents: read
+
+jobs:
+  publish-pack:
+    name: Verify & Publish Offline rail.db Pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Validate DB tag
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^db-[0-9]{4}\.([1-9]|1[0-2])\.[1-9][0-9]{0,7}$ ]]
+          if [[ "${GITHUB_REF_TYPE}" != "tag" || "${GITHUB_REF_NAME}" != "$TAG" ]]; then
+            echo "Workflow must run from the existing db-* tag." >&2
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Verify SQLite integrity, catalog regressions & version match
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          python3 tools/test_timetable_overlay.py
+          python3 - <<'PY'
+          import os, sqlite3
+          expected = os.environ["TAG"].removeprefix("db-")
+          conn = sqlite3.connect("file:app/src/main/assets/db/rail.db?mode=ro", uri=True)
+          meta = dict(conn.execute("SELECT key, value FROM meta").fetchall())
+          assert conn.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+          assert meta.get("db_version") == expected, f"db_version {meta.get('db_version')} != {expected}"
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as fh:
+              fh.write(f"DB_VERSION={expected}\n")
+              fh.write(f"DB_TRAINS={meta.get('trains', '')}\n")
+              fh.write(f"DB_STATIONS={meta.get('stations', '')}\n")
+              fh.write(f"DB_STOPS={meta.get('stops', '')}\n")
+              fh.write(f"DB_TOWERS={meta.get('towers', '')}\n")
+          PY
+
+      - name: Compute checksum & generate release notes
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          DB_PATH="app/src/main/assets/db/rail.db"
+          BYTES=$(stat -c%s "$DB_PATH")
+          MIB=$(awk "BEGIN {printf \"%.2f\", $BYTES / 1048576}")
+          SHA=$(sha256sum "$DB_PATH" | awk '{print $1}')
+          (cd app/src/main/assets/db && sha256sum rail.db) > SHA256SUMS.txt
+          cat > db-release-notes.md <<EOF
+          ## RailTrace Offline Database Pack \`${DB_VERSION}\`
+
+          Over-the-air offline SQLite database pack verified for RailTrace (**Settings → Check for database update**).
+
+          | Asset | Size | SHA-256 |
+          | --- | --- | --- |
+          | **\`rail.db\`** *(SQLite 3, read-only catalog)* | \`${BYTES}\` bytes (**${MIB} MiB**) | \`${SHA}\` |
+          | **\`SHA256SUMS.txt\`** | Checksum manifest | Verify with \`sha256sum -c SHA256SUMS.txt\` |
+
+          ### Catalog Coverage (\`${DB_VERSION}\`)
+          - **Trains**: \`${DB_TRAINS}\` active passenger services (including Vande Bharat, Amrit Bharat, Namo Bharat, and 7-day \`run_days\` operating masks)
+          - **Stations**: \`${DB_STATIONS}\`
+          - **Route Stop & Geometry Rows**: \`${DB_STOPS}\`
+          - **Cell Towers (MCC 404)**: \`${DB_TOWERS}\`
+          EOF
+
+      - name: Publish GitHub Release with rail.db
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Refusing to overwrite existing DB pack release $TAG." >&2
+            exit 1
+          fi
+          gh release create "$TAG" \
+            app/src/main/assets/db/rail.db \
+            SHA256SUMS.txt \
+            --verify-tag \
+            --title "RailTrace Offline Database Pack ${DB_VERSION} (${DB_TRAINS} Trains)" \
+            --notes-file db-release-notes.md \
+            --latest=false
